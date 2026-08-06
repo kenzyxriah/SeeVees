@@ -170,13 +170,18 @@ async def assign_test_to_candidate(
     Returns:
         tuple[TestAssignment, str]: Created TestAssignment instance and Test Title.
     """
+    test = await get_test_by_id(db, test_id, employer_id)
     redis_key = f"active_assignment:{test_id}:{candidate_email}"
     if shared.redis_client:
         active = await shared.redis_client.get(redis_key)
         if active:
-            raise HTTPException(status_code=400,detail="Test is already assigned to this candidate")
+            stmt = select(TestAssignment).where(TestAssignment.unique_token == active)
+            result = await db.execute(stmt)
+            existing_assignment = result.scalars().first()
+            if existing_assignment:
+                logger.info(f"Re-returned existing active assignment from Redis token for candidate {candidate_email} and test {test.title}")
+                return existing_assignment, test.title
 
-    test = await get_test_by_id(db, test_id, employer_id)
     token = secrets.token_urlsafe(32)
     expires_at = datetime.now(timezone.utc) + timedelta(hours=expires_in_hours)
 
