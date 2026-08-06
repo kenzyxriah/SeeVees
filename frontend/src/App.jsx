@@ -10,9 +10,11 @@ export default function App() {
   const [candidateToken, setCandidateToken] = useState('');
   
   const [activeTab, setActiveTab] = useState(() => {
-    return window.location.hash === '#/employer/tests' ? 'tests' : 'create';
+    const hash = window.location.hash;
+    return hash.startsWith('#/employer/tests') || hash.startsWith('#/employer/submissions') ? 'tests' : 'create';
   });
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [showProfileSidebar, setShowProfileSidebar] = useState(false);
 
   // Detect ?token= param at mount and store it; assessment-take view is set after auth resolves
   const [pendingToken, setPendingToken] = useState(() => {
@@ -32,7 +34,7 @@ export default function App() {
         setCurrentView('register');
       } else if (hash.startsWith('#/employer/')) {
         setCurrentView('employer-dashboard');
-        if (hash === '#/employer/tests') {
+        if (hash.startsWith('#/employer/tests') || hash.startsWith('#/employer/submissions')) {
           setActiveTab('tests');
         } else {
           setActiveTab('create');
@@ -71,8 +73,11 @@ export default function App() {
   // Auth state redirections
   useEffect(() => {
     if (loading) return;
+    const hash = window.location.hash;
+    if (hash.startsWith('#/assessment/take')) {
+      return;
+    }
     if (user) {
-      const hash = window.location.hash;
       if (user.role === 'ADMIN') {
         if (hash !== '#/admin') window.location.hash = '#/admin';
       } else if (user.role === 'EMPLOYER') {
@@ -82,8 +87,7 @@ export default function App() {
       }
     } else {
       // If candidate is not taking assessment, and user is logged out, go to landing
-      const hash = window.location.hash;
-      if (hash !== '#/' && hash !== '#/login' && hash !== '#/register' && !hash.startsWith('#/assessment/take')) {
+      if (hash !== '#/' && hash !== '#/login' && hash !== '#/register') {
         window.location.hash = '#/';
       }
     }
@@ -106,9 +110,15 @@ export default function App() {
     else setCurrentView(view);
   };
 
+  const handleLogout = () => {
+    logout();
+    setShowProfileSidebar(false);
+    navigate('landing');
+  };
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
-      <Navbar currentView={currentView} navigate={navigate} user={user} logout={logout} />
+      <Navbar currentView={currentView} navigate={navigate} user={user} logout={handleLogout} onProfileClick={() => setShowProfileSidebar(!showProfileSidebar)} showProfileSidebar={showProfileSidebar} />
       
       <div style={{ display: 'flex', flex: 1, position: 'relative' }}>
         {/* Collapsible VS Code style navigation sidebar under SeeVees logo */}
@@ -243,12 +253,27 @@ export default function App() {
           {currentView === 'assessment-take' && <CandidateQuizView token={candidateToken} />}
           {currentView === 'results-view' && <ResultsView />}
         </main>
+
+        {/* Profile Sidebar (slides in from the right) */}
+        {showProfileSidebar && user && (
+          <div style={{
+            width: '380px',
+            flexShrink: 0,
+            borderLeft: '1px solid var(--glass-border)',
+            background: '#ffffff',
+            boxShadow: '-4px 0 25px rgba(0, 0, 0, 0.05)',
+            overflowY: 'auto',
+            animation: 'slideInRight 0.2s ease-out'
+          }}>
+            <ProfileView user={user} onClose={() => setShowProfileSidebar(false)} />
+          </div>
+        )}
       </div>
     </div>
   );
 }
 
-function Navbar({ currentView, navigate, user, logout }) {
+function Navbar({ currentView, navigate, user, logout, onProfileClick, showProfileSidebar }) {
   return (
     <nav className="glass-card" style={{ borderRadius: '0', borderLeft: 'none', borderRight: 'none', borderTop: 'none', padding: '1rem 2rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
       <div style={{ cursor: 'pointer', fontSize: '1.5rem', fontWeight: '800' }} onClick={() => navigate('landing')}>
@@ -257,15 +282,25 @@ function Navbar({ currentView, navigate, user, logout }) {
       <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
         {user ? (
           <>
-            <span style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>
+            <span 
+              style={{ 
+                fontSize: '0.9rem', 
+                color: showProfileSidebar ? 'var(--primary)' : 'var(--text-muted)', 
+                cursor: 'pointer',
+                fontWeight: showProfileSidebar ? 600 : 400,
+                transition: 'color 0.15s ease'
+              }}
+              onClick={onProfileClick}
+              title="View Profile"
+            >
               {user.email} ({user.role})
             </span>
-            <button className="btn-secondary" onClick={() => { logout(); navigate('landing'); }}>
+            <button className="btn-secondary" onClick={logout}>
               Sign Out
             </button>
           </>
         ) : (
-          currentView !== 'login' && currentView !== 'register' && (
+          currentView !== 'login' && currentView !== 'register' && currentView !== 'assessment-take' && (
             <button className="btn-primary" onClick={() => navigate('login')}>
               Sign In
             </button>
@@ -314,6 +349,193 @@ function LandingView({ navigate }) {
           Register as Tutor
         </button>
       </div>
+    </div>
+  );
+}
+
+function ProfileView({ user, onClose }) {
+  const [profile, setProfile] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
+  const [password, setPassword] = useState('');
+  const [oldPassword, setOldPassword] = useState('');
+  const [showPasswordSection, setShowPasswordSection] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showOldPassword, setShowOldPassword] = useState(false);
+  const [updating, setUpdating] = useState(false);
+  const [error, setError] = useState('');
+  const [successMsg, setSuccessMsg] = useState('');
+
+  const fetchProfile = async () => {
+    try {
+      const res = await api.get('/users/profile');
+      if (res.data.succeeded) {
+        const data = res.data.entity;
+        setProfile(data);
+        setFirstName(data.first_name || '');
+        setLastName(data.last_name || '');
+      } else {
+        setError(res.data.message);
+      }
+    } catch (e) {
+      setError(e.response?.data?.message || 'Failed to load profile.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchProfile();
+  }, []);
+
+  const handleUpdate = async (e) => {
+    e.preventDefault();
+    setError('');
+    setSuccessMsg('');
+    setUpdating(true);
+
+    if (showPasswordSection) {
+      if (!password.trim()) {
+        setError('New password cannot be empty.');
+        setUpdating(false);
+        return;
+      }
+      if (password.length < 6) {
+        setError('New password must be at least 6 characters.');
+        setUpdating(false);
+        return;
+      }
+      if (!oldPassword.trim()) {
+        setError('Please enter your current password to verify this change.');
+        setUpdating(false);
+        return;
+      }
+    }
+
+    try {
+      const payload = {
+        first_name: firstName,
+        last_name: lastName
+      };
+      if (showPasswordSection) {
+        payload.password = password;
+        payload.old_password = oldPassword;
+      }
+      const res = await api.patch('/users/profile', payload);
+      if (res.data.succeeded) {
+        setSuccessMsg('Profile updated successfully.');
+        setPassword('');
+        setOldPassword('');
+        setShowPasswordSection(false);
+        const data = res.data.entity;
+        setFirstName(data.first_name || '');
+        setLastName(data.last_name || '');
+      } else {
+        setError(res.data.message);
+      }
+    } catch (e) {
+      setError(e.response?.data?.message || 'Failed to update profile.');
+    } finally {
+      setUpdating(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div style={{ padding: '1.5rem', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 700 }}>Profile</h3>
+          <button onClick={onClose} style={{ background: 'none', border: 'none', fontSize: '1.2rem', cursor: 'pointer', color: 'var(--text-muted)', padding: '0.25rem' }}>✕</button>
+        </div>
+        <div style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '3rem 0' }}>Loading...</div>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ padding: '1.5rem', display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 700 }}>Your Profile</h3>
+        <button onClick={onClose} style={{ background: 'none', border: 'none', fontSize: '1.2rem', cursor: 'pointer', color: 'var(--text-muted)', padding: '0.25rem' }}>✕</button>
+      </div>
+
+      <form style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }} onSubmit={handleUpdate}>
+        {error && <div style={{ color: 'var(--danger)', fontSize: '0.85rem' }}>{error}</div>}
+        {successMsg && <div style={{ color: 'var(--success)', fontSize: '0.85rem', fontWeight: 600 }}>{successMsg}</div>}
+        
+        <div>
+          <label style={{ display: 'block', marginBottom: '0.4rem', fontSize: '0.8rem', color: 'var(--text-muted)' }}>Email Address</label>
+          <input className="input-field" type="email" disabled value={profile?.email || ''} style={{ opacity: 0.7, cursor: 'not-allowed' }} />
+        </div>
+
+        <div>
+          <label style={{ display: 'block', marginBottom: '0.4rem', fontSize: '0.8rem', color: 'var(--text-muted)' }}>Account Role</label>
+          <span className="badge badge-success" style={{ display: 'inline-block', fontSize: '0.8rem', padding: '0.25rem 0.6rem' }}>{profile?.role || user?.role}</span>
+        </div>
+
+        <div>
+          <label style={{ display: 'block', marginBottom: '0.4rem', fontSize: '0.8rem' }}>First Name</label>
+          <input className="input-field" type="text" required value={firstName} onChange={(e) => setFirstName(e.target.value)} />
+        </div>
+
+        <div>
+          <label style={{ display: 'block', marginBottom: '0.4rem', fontSize: '0.8rem' }}>Last Name</label>
+          <input className="input-field" type="text" required value={lastName} onChange={(e) => setLastName(e.target.value)} />
+        </div>
+
+        <div style={{ borderTop: '1px solid var(--glass-border)', paddingTop: '1rem' }}>
+          <button
+            type="button"
+            className="btn-secondary"
+            style={{ width: '100%', fontSize: '0.85rem' }}
+            onClick={() => {
+              if (showPasswordSection) {
+                setPassword('');
+                setOldPassword('');
+              }
+              setShowPasswordSection(!showPasswordSection);
+            }}
+          >
+            {showPasswordSection ? 'Cancel Password Change' : 'Change Password'}
+          </button>
+        </div>
+
+        {showPasswordSection && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', animation: 'modalSlideUp 0.15s ease-out' }}>
+            <div>
+              <label style={{ display: 'block', marginBottom: '0.4rem', fontSize: '0.8rem' }}>New Password (min 6 characters)</label>
+              <div style={{ position: 'relative' }}>
+                <input className="input-field" type={showNewPassword ? 'text' : 'password'} required placeholder="Type new password..." value={password} onChange={(e) => setPassword(e.target.value)} minLength={6} style={{ paddingRight: '2.5rem' }} />
+                <button type="button" onClick={() => setShowNewPassword(!showNewPassword)} style={{ position: 'absolute', right: '0.75rem', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center' }}>
+                  {showNewPassword ? (
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: 0.6 }}><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></svg>
+                  ) : (
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: 0.6 }}><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" /><line x1="1" y1="1" x2="23" y2="23" /></svg>
+                  )}
+                </button>
+              </div>
+            </div>
+            <div>
+              <label style={{ display: 'block', marginBottom: '0.4rem', fontSize: '0.8rem', color: 'var(--text-muted)' }}>Current Password</label>
+              <div style={{ position: 'relative' }}>
+                <input className="input-field" type={showOldPassword ? 'text' : 'password'} required placeholder="Type current password..." value={oldPassword} onChange={(e) => setOldPassword(e.target.value)} style={{ paddingRight: '2.5rem' }} />
+                <button type="button" onClick={() => setShowOldPassword(!showOldPassword)} style={{ position: 'absolute', right: '0.75rem', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center' }}>
+                  {showOldPassword ? (
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: 0.6 }}><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></svg>
+                  ) : (
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: 0.6 }}><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" /><line x1="1" y1="1" x2="23" y2="23" /></svg>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        <button className="btn-primary" type="submit" disabled={updating} style={{ fontSize: '0.9rem' }}>
+          {updating ? 'Saving...' : 'Save Profile Details'}
+        </button>
+      </form>
     </div>
   );
 }
@@ -646,6 +868,11 @@ function CreateTestView({ onSuccess }) {
       setError(`Question ${emptyOptIdx + 1} has one or more empty option fields. Please fill in all options.`);
       return;
     }
+    const totalPoints = questions.reduce((sum, q) => sum + (parseInt(q.points) || 0), 0);
+    if (passScore > totalPoints) {
+      setError(`Passing score (${passScore}) cannot exceed the total points of the quiz questions (${totalPoints}).`);
+      return;
+    }
     setShowConfirm(true);
   };
 
@@ -865,31 +1092,100 @@ function ManageTestsView({ tests, reload }) {
   const [assignedLink, setAssignedLink] = useState('');
   const [assigning, setAssigning] = useState(false);
 
-  const openTestDetail = async (test) => {
-    setSelectedTest(test);
-    setLoadingDetail(true);
-    setPanel('detail');
-    setAssignedLink('');
-    try {
-      const [detailRes, subRes] = await Promise.all([
-        api.get(`/employer/tests/${test.id}`),
-        api.get(`/employer/tests/${test.id}/submissions`),
-      ]);
-      if (detailRes.data.succeeded) setTestDetail(detailRes.data.entity);
-      if (subRes.data.succeeded) setSubmissions(subRes.data.entity.items || []);
-    } catch (e) { console.error(e); }
-    finally { setLoadingDetail(false); }
-  };
+  const selectedTestRef = useRef(selectedTest);
+  const selectedSubmissionRef = useRef(selectedSubmission);
+  const testDetailRef = useRef(testDetail);
 
-  const openSubmission = async (submissionId) => {
-    setLoadingSub(true);
-    setPanel('submission');
-    try {
-      const res = await api.get(`/employer/submissions/${submissionId}`);
-      if (res.data.succeeded) setSelectedSubmission(res.data.entity);
-    } catch (e) { console.error(e); }
-    finally { setLoadingSub(false); }
-  };
+  useEffect(() => {
+    selectedTestRef.current = selectedTest;
+  }, [selectedTest]);
+
+  useEffect(() => {
+    selectedSubmissionRef.current = selectedSubmission;
+  }, [selectedSubmission]);
+
+  useEffect(() => {
+    testDetailRef.current = testDetail;
+  }, [testDetail]);
+
+  useEffect(() => {
+    const handleHash = async () => {
+      const hash = window.location.hash;
+      
+      // 1. Edit questions: #/employer/tests/{testId}/edit
+      const editMatch = hash.match(/^#\/employer\/tests\/(\d+)\/edit$/);
+      if (editMatch) {
+        const testId = parseInt(editMatch[1]);
+        if (!selectedTestRef.current || selectedTestRef.current.id !== testId) {
+          try {
+            const res = await api.get(`/employer/tests/${testId}`);
+            if (res.data.succeeded) {
+              setSelectedTest(res.data.entity);
+            }
+          } catch (e) { console.error(e); }
+        }
+        setPanel('edit');
+        return;
+      }
+
+      // 2. Submission detail: #/employer/submissions/{submissionId}
+      const subMatch = hash.match(/^#\/employer\/submissions\/([0-9a-f-]+)$/i);
+      if (subMatch) {
+        const subId = subMatch[1];
+        setPanel('submission');
+        if (!selectedSubmissionRef.current || selectedSubmissionRef.current.submission_id !== subId) {
+          setLoadingSub(true);
+          try {
+            const res = await api.get(`/employer/submissions/${subId}`);
+            if (res.data.succeeded) {
+              setSelectedSubmission(res.data.entity);
+            }
+          } catch (e) { console.error(e); }
+          finally { setLoadingSub(false); }
+        }
+        return;
+      }
+
+      // 3. Test detail: #/employer/tests/{testId}
+      const detailMatch = hash.match(/^#\/employer\/tests\/(\d+)$/);
+      if (detailMatch) {
+        const testId = parseInt(detailMatch[1]);
+        setPanel('detail');
+        setAssignedLink('');
+        if (!testDetailRef.current || testDetailRef.current.id !== testId) {
+          setLoadingDetail(true);
+          try {
+            const [detailRes, subRes] = await Promise.all([
+              api.get(`/employer/tests/${testId}`),
+              api.get(`/employer/tests/${testId}/submissions`),
+            ]);
+            if (detailRes.data.succeeded) {
+              setTestDetail(detailRes.data.entity);
+              setSelectedTest(detailRes.data.entity);
+            }
+            if (subRes.data.succeeded) {
+              setSubmissions(subRes.data.entity.items || []);
+            }
+          } catch (e) { console.error(e); }
+          finally { setLoadingDetail(false); }
+        }
+        return;
+      }
+
+      // 4. Default to list
+      if (hash === '#/employer/tests' || hash === '#/employer/create' || hash === '') {
+        setPanel('list');
+        setSelectedTest(null);
+        setTestDetail(null);
+        setSelectedSubmission(null);
+      }
+    };
+
+    window.addEventListener('hashchange', handleHash);
+    handleHash();
+
+    return () => window.removeEventListener('hashchange', handleHash);
+  }, []);
 
   const [deleteTargetId, setDeleteTargetId] = useState(null);
 
@@ -973,7 +1269,7 @@ function ManageTestsView({ tests, reload }) {
                           className="btn-secondary" 
                           style={{ padding: '0.45rem', borderRadius: '6px', color: 'var(--text-main)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }} 
                           title="View Details"
-                          onClick={() => openTestDetail(test)}
+                          onClick={() => window.location.hash = `#/employer/tests/${test.id}`}
                         >
                           <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                             <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
@@ -984,7 +1280,7 @@ function ManageTestsView({ tests, reload }) {
                           className="btn-secondary" 
                           style={{ padding: '0.45rem', borderRadius: '6px', color: 'var(--text-main)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }} 
                           title="Edit Questions"
-                          onClick={() => { setSelectedTest(test); setPanel('edit'); }}
+                          onClick={() => window.location.hash = `#/employer/tests/${test.id}/edit`}
                         >
                           <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                             <path d="M12 20h9"/>
@@ -1032,25 +1328,25 @@ function ManageTestsView({ tests, reload }) {
           onCancel={() => setDeleteTargetId(null)}
         />
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-        <button className="btn-secondary" style={{ alignSelf: 'flex-start' }} onClick={() => setPanel('list')}>← Back to Tests</button>
-        {loadingDetail ? (
-          <div className="flat-card" style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '3rem' }}>Loading...</div>
-        ) : testDetail && (
-          <>
-            <div className="flat-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '1rem' }}>
-              <div>
-                <h2 style={{ marginBottom: '0.5rem' }}>{testDetail.title}</h2>
-                <div style={{ display: 'flex', gap: '2rem', fontSize: '0.9rem', color: 'var(--text-muted)' }}>
-                  <span>{testDetail.questions?.length ?? 0} Questions</span>
-                  <span>{testDetail.duration_minutes} mins</span>
-                  <span>Pass: {testDetail.pass_score ?? '—'} pts</span>
+          <button className="btn-secondary" style={{ alignSelf: 'flex-start' }} onClick={() => window.location.hash = '#/employer/tests'}>←  Back to Tests</button>
+          {loadingDetail ? (
+            <div className="flat-card" style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '3rem' }}>Loading...</div>
+          ) : testDetail && (
+            <>
+              <div className="flat-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '1rem' }}>
+                <div>
+                  <h2 style={{ marginBottom: '0.5rem' }}>{testDetail.title}</h2>
+                  <div style={{ display: 'flex', gap: '2rem', fontSize: '0.9rem', color: 'var(--text-muted)' }}>
+                    <span>{testDetail.questions?.length ?? 0} Questions</span>
+                    <span>{testDetail.duration_minutes} mins</span>
+                    <span>Pass: {testDetail.pass_score ?? '—'} pts</span>
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: '0.75rem' }}>
+                  <button className="btn-secondary" onClick={() => window.location.hash = `#/employer/tests/${selectedTest.id}/edit`}>Edit Questions</button>
+                  <button className="btn-secondary" style={{ color: 'var(--danger)' }} disabled={deleting} onClick={() => handleDelete(selectedTest.id)}>Delete Test</button>
                 </div>
               </div>
-              <div style={{ display: 'flex', gap: '0.75rem' }}>
-                <button className="btn-secondary" onClick={() => setPanel('edit')}>Edit Questions</button>
-                <button className="btn-secondary" style={{ color: 'var(--danger)' }} disabled={deleting} onClick={() => handleDelete(selectedTest.id)}>Delete Test</button>
-              </div>
-            </div>
 
             <div className="flat-card" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
               <h3>Assign to Candidate</h3>
@@ -1101,7 +1397,7 @@ function ManageTestsView({ tests, reload }) {
                             {sub.submitted_at ? new Date(sub.submitted_at).toLocaleString() : '—'}
                           </td>
                           <td style={{ padding: '0.75rem' }}>
-                            <button className="btn-secondary" style={{ padding: '0.3rem 0.65rem', fontSize: '0.8rem' }} onClick={() => openSubmission(sub.submission_id)}>View Details</button>
+                            <button className="btn-secondary" style={{ padding: '0.3rem 0.65rem', fontSize: '0.8rem' }} onClick={() => window.location.hash = `#/employer/submissions/${sub.submission_id}`}>View Details</button>
                           </td>
                         </tr>
                       ))}
@@ -1157,7 +1453,7 @@ function ManageTestsView({ tests, reload }) {
   if (panel === 'submission') {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-        <button className="btn-secondary" style={{ alignSelf: 'flex-start' }} onClick={() => { setSelectedSubmission(null); setPanel('detail'); }}>← Back to Submissions</button>
+        <button className="btn-secondary" style={{ alignSelf: 'flex-start' }} onClick={() => { window.location.hash = `#/employer/tests/${selectedSubmission?.assignment?.test_id || selectedTest?.id || ''}`; }}>←  Back to Submissions</button>
         {loadingSub ? (
           <div className="flat-card" style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '3rem' }}>Loading submission...</div>
         ) : selectedSubmission ? (() => {
@@ -1193,30 +1489,56 @@ function ManageTestsView({ tests, reload }) {
                         {info.points_earned}/{info.points_possible} pts  ·  {info.is_correct ? '✓ Correct' : '✗ Wrong'}
                       </span>
                     </div>
-                    {question && <p style={{ fontSize: '0.95rem', whiteSpace: 'pre-wrap' }}>{question.content}</p>}
-                    <div style={{ display: 'flex', gap: '2rem', flexWrap: 'wrap', fontSize: '0.9rem' }}>
-                      <div>
-                        <div style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginBottom: '0.25rem' }}>Candidate answered</div>
-                        <div style={{ padding: '0.4rem 0.75rem', borderRadius: '6px', display: 'inline-block',
-                          background: info.is_correct ? 'rgba(16,185,129,0.15)' : 'rgba(239,68,68,0.15)',
-                          color: info.is_correct ? 'var(--success)' : 'var(--danger)', fontWeight: 600 }}>
-                          {submitted !== undefined
-                            ? (info.type === 'MCQ' && question?.options ? `${submitted} — ${question.options[submitted] || '?'}` : submitted)
-                            : <em style={{ opacity: 0.6 }}>Not answered</em>}
-                        </div>
+                    {question && <p style={{ fontSize: '0.95rem', whiteSpace: 'pre-wrap', fontWeight: '500', marginBottom: '0.5rem' }}>{question.content}</p>}
+                    
+                    {/* MCQ Options with highlight */}
+                    {question && info.type === 'MCQ' && question.options && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', marginTop: '0.5rem', marginBottom: '0.5rem' }}>
+                        {Object.entries(question.options).sort().map(([key, val]) => {
+                          const isCandidateChoice = submitted === key;
+                          const isCorrectChoice = info.correct_answer === key;
+                          
+                          let bg = 'rgba(0, 0, 0, 0.01)';
+                          let border = '1px solid var(--glass-border)';
+                          let color = 'var(--text-main)';
+                          
+                          if (isCorrectChoice) {
+                            bg = 'rgba(16, 185, 129, 0.08)';
+                            border = '1px solid rgba(16, 185, 129, 0.3)';
+                            color = 'var(--success)';
+                          } else if (isCandidateChoice && !info.is_correct) {
+                            bg = 'rgba(239, 68, 68, 0.08)';
+                            border = '1px solid rgba(239, 68, 68, 0.3)';
+                            color = 'var(--danger)';
+                          }
+                          
+                          return (
+                            <div key={key} style={{
+                              display: 'flex', alignItems: 'center', gap: '0.75rem',
+                              padding: '0.45rem 0.75rem', borderRadius: '6px',
+                              background: bg, border: border, color: color
+                            }}>
+                              <span style={{ fontWeight: 700, fontSize: '0.85rem', minWidth: '18px' }}>{key}</span>
+                              <span style={{ fontSize: '0.9rem', flex: 1 }}>{val}</span>
+                            </div>
+                          );
+                        })}
                       </div>
-                      {!info.is_correct && (
-                        <div>
-                          <div style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginBottom: '0.25rem' }}>Correct answer</div>
-                          <div style={{ padding: '0.4rem 0.75rem', borderRadius: '6px', display: 'inline-block',
-                            background: 'rgba(16,185,129,0.15)', color: 'var(--success)', fontWeight: 600 }}>
-                            {info.type === 'MCQ' && question?.options
-                              ? `${info.correct_answer} — ${question.options[info.correct_answer] || '?'}`
-                              : info.correct_answer}
-                          </div>
-                        </div>
-                      )}
-                    </div>
+                    )}
+
+                    {/* Coding Answer */}
+                    {info.type === 'CODING' && (
+                      <div style={{ marginTop: '0.5rem' }}>
+                        <div style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginBottom: '0.25rem' }}>Candidate's implementation</div>
+                        <pre style={{
+                          background: 'rgba(0, 0, 0, 0.03)', padding: '1rem', borderRadius: '8px',
+                          border: '1px solid var(--glass-border)', fontSize: '0.85rem', fontFamily: 'monospace',
+                          overflowX: 'auto', whiteSpace: 'pre-wrap', margin: 0
+                        }}>
+                          {submitted || <em style={{ opacity: 0.6 }}>No code submitted</em>}
+                        </pre>
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -1325,6 +1647,11 @@ function EditTestQuestionsView({ test, onBack }) {
     if (unsetIdx !== -1) { setActiveQuestionIdx(unsetIdx); setError(`Q${unsetIdx + 1}: No correct answer selected.`); return; }
     const emptyOptIdx = questions.findIndex((q) => q.type === 'MCQ' && q.options && Object.values(q.options).some((v) => !v.trim()));
     if (emptyOptIdx !== -1) { setActiveQuestionIdx(emptyOptIdx); setError(`Q${emptyOptIdx + 1}: All option fields must be filled.`); return; }
+    const totalPoints = questions.reduce((sum, q) => sum + (parseInt(q.points) || 0), 0);
+    if (test.pass_score > totalPoints) {
+      setError(`The test's passing score is set to ${test.pass_score}, but the total points of the questions is now only ${totalPoints}. Please add more questions or increase question points so candidates can pass.`);
+      return;
+    }
     setShowConfirm(true);
   };
 
@@ -1337,7 +1664,7 @@ function EditTestQuestionsView({ test, onBack }) {
           type, content, correct_answer, points, options, test_cases,
         })),
       });
-      if (res.data.succeeded) { onBack(); }
+      if (res.data.succeeded) { window.location.hash = `#/employer/tests/${test.id}`; }
       else { setError(res.data.message); }
     } catch (err) { setError('Save failed: ' + (err.response?.data?.message || err.message)); }
     finally { setSaving(false); }
@@ -1359,7 +1686,7 @@ function EditTestQuestionsView({ test, onBack }) {
       />
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <h2>Edit Questions: {test.title}</h2>
-        <button type="button" className="btn-secondary" onClick={onBack}>←  Cancel</button>
+        <button type="button" className="btn-secondary" onClick={() => window.location.hash = `#/employer/tests/${test.id}`}>←  Cancel</button>
       </div>
       {error && <div style={{ color: 'var(--danger)', fontSize: '0.9rem' }}>{error}</div>}
 
@@ -1516,11 +1843,11 @@ function AdminDashboard() {
     try {
       const testsRes = await api.get('/admin/tests');
       if (testsRes.data.succeeded) {
-        setTests(testsRes.data.entity || []);
+        setTests(testsRes.data.entity.items || []);
       }
       const subsRes = await api.get('/admin/submissions');
       if (subsRes.data.succeeded) {
-        setSubmissions(subsRes.data.entity || []);
+        setSubmissions(subsRes.data.entity.items || []);
       }
     } catch (e) {
       console.error(e);
@@ -1546,7 +1873,7 @@ function AdminDashboard() {
             {tests.map((test) => (
               <tr key={test.id} style={{ borderBottom: '1px solid var(--glass-border)' }}>
                 <td style={{ padding: '0.5rem', fontSize: '0.9rem' }}>{test.title}</td>
-                <td style={{ padding: '0.5rem', fontSize: '0.8rem', color: 'var(--text-muted)' }}>{test.employer_id}</td>
+                <td style={{ padding: '0.5rem', fontSize: '0.8rem', color: 'var(--text-muted)' }}>{test.created_by_id || test.employer_id}</td>
               </tr>
             ))}
           </tbody>
@@ -1565,7 +1892,7 @@ function AdminDashboard() {
           </thead>
           <tbody>
             {submissions.map((sub) => (
-              <tr key={sub.id} style={{ borderBottom: '1px solid var(--glass-border)' }}>
+              <tr key={sub.submission_id || sub.id} style={{ borderBottom: '1px solid var(--glass-border)' }}>
                 <td style={{ padding: '0.5rem', fontSize: '0.9rem' }}>{sub.candidate_email}</td>
                 <td style={{ padding: '0.5rem', fontSize: '0.9rem' }}>{sub.score}</td>
                 <td style={{ padding: '0.5rem' }}>
@@ -1593,6 +1920,7 @@ function CandidateQuizView({ token }) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [submissionId, setSubmissionId] = useState('');
+  const [showConfirmSubmit, setShowConfirmSubmit] = useState(false);
   const timerRef = useRef(null);
 
   const fetchInstructions = async () => {
@@ -1688,8 +2016,7 @@ function CandidateQuizView({ token }) {
     }, 400);
   };
 
-  const submitQuiz = async (autoSubmit = false) => {
-    if (!autoSubmit && !confirm('Are you sure you want to submit your assessment?')) return;
+  const submitQuiz = async () => {
     setSubmitting(true);
     clearInterval(timerRef.current);
     try {
@@ -1848,13 +2175,24 @@ function CandidateQuizView({ token }) {
                 className="btn-primary"
                 style={{ background: 'var(--accent-gradient)', boxShadow: '0 4px 15px rgba(236,72,153,0.4)' }}
                 disabled={submitting}
-                onClick={() => submitQuiz(false)}
+                onClick={() => setShowConfirmSubmit(true)}
               >
                 {submitting ? 'Submitting...' : 'Submit Assessment'}
               </button>
             )}
           </div>
         </div>
+        <ConfirmModal
+          isOpen={showConfirmSubmit}
+          title="Confirm Submission"
+          message="Are you sure you want to submit your assessment? Once submitted, you cannot change your answers."
+          confirmText="Submit"
+          onConfirm={() => {
+            setShowConfirmSubmit(false);
+            submitQuiz();
+          }}
+          onCancel={() => setShowConfirmSubmit(false)}
+        />
       </div>
     );
   }
