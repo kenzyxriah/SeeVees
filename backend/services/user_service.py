@@ -62,6 +62,7 @@ async def update_user_profile(
     db: AsyncSession,
     user_id: uuid.UUID,
     password: Optional[str] = None,
+    old_password: Optional[str] = None,
     username: Optional[str] = None,
     first_name: Optional[str] = None,
     last_name: Optional[str] = None
@@ -73,6 +74,7 @@ async def update_user_profile(
         db (AsyncSession): Database session.
         user_id (uuid.UUID): Unique user UUID.
         password (Optional[str], optional): New plaintext password to hash and set.
+        old_password (Optional[str], optional): Plaintext old password for verification.
         username (Optional[str], optional): New username. Enforces uniqueness.
         first_name (Optional[str], optional): New first name.
         last_name (Optional[str], optional): New last name.
@@ -107,6 +109,11 @@ async def update_user_profile(
         user.username = username
 
     if password is not None:
+        if not Crypto.verify_password(old_password, user.password_hash):
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid old password."
+            )
         user.password_hash = Crypto.hash_password(password)
 
     if first_name is not None:

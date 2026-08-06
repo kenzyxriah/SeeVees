@@ -15,6 +15,7 @@ router = APIRouter(prefix="/api/v1/users", tags=["Users"])
 
 class UpdateProfileRequest(BaseModel):
     password: Optional[str] = Field(None, min_length=6)
+    old_password: Optional[str] = None
     username: Optional[str] = Field(None, min_length=3, max_length=30)
     first_name: Optional[str] = Field(None, min_length=1, max_length=30)
     last_name: Optional[str] = Field(None, min_length=1, max_length=30)
@@ -67,6 +68,7 @@ async def patch_profile(
             db=db,
             user_id=current_user.user_id,
             password=request.password,
+            old_password=request.old_password,
             username=request.username,
             first_name=request.first_name,
             last_name=request.last_name
