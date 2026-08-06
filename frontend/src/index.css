@@ -69,6 +69,15 @@ select {
   transform: translateY(-2px);
 }
 
+/* Flat card — used in employer/admin dashboard (no glassmorphism) */
+.flat-card {
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 14px;
+  padding: 1.5rem;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
+}
+
 .gradient-text {
   background: var(--primary-gradient);
   -webkit-background-clip: text;
@@ -153,4 +162,15 @@ label {
 
 h1, h2, h3, h4, h5, h6 {
   color: var(--text-main);
+}
+
+@keyframes modalSlideUp {
+  from {
+    transform: translateY(10px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
 }

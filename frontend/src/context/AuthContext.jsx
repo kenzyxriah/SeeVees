@@ -24,33 +24,43 @@ export const AuthProvider = ({ children }) => {
   const [loading, setLoading] = useState(true);
 
   const login = async (email, password) => {
-    const response = await api.post('/auth/login', { email, password });
-    if (response.data.succeeded) {
-      const token = response.data.entity.access_token;
-      tokenStore.setToken(token);
-      const decoded = decodeJWT(token);
-      setUser(decoded);
-      return decoded;
+    try {
+      const response = await api.post('/auth/login', { email, password });
+      if (response.data.succeeded) {
+        const token = response.data.entity.access_token;
+        tokenStore.setToken(token);
+        const decoded = decodeJWT(token);
+        setUser(decoded);
+        return decoded;
+      }
+      throw new Error(response.data.message || 'Login failed');
+    } catch (error) {
+      const serverMessage = error.response?.data?.message || error.message || 'Login failed';
+      throw new Error(serverMessage);
     }
-    throw new Error(response.data.message || 'Login failed');
   };
 
   const register = async (email, password, firstName, lastName, role) => {
-    const response = await api.post('/auth/register', {
-      email,
-      password,
-      first_name: firstName,
-      last_name: lastName,
-      role
-    });
-    if (response.data.succeeded) {
-      const token = response.data.entity.access_token;
-      tokenStore.setToken(token);
-      const decoded = decodeJWT(token);
-      setUser(decoded);
-      return decoded;
+    try {
+      const response = await api.post('/auth/register', {
+        email,
+        password,
+        first_name: firstName,
+        last_name: lastName,
+        role
+      });
+      if (response.data.succeeded) {
+        const token = response.data.entity.access_token;
+        tokenStore.setToken(token);
+        const decoded = decodeJWT(token);
+        setUser(decoded);
+        return decoded;
+      }
+      throw new Error(response.data.message || 'Registration failed');
+    } catch (error) {
+      const serverMessage = error.response?.data?.message || error.message || 'Registration failed';
+      throw new Error(serverMessage);
     }
-    throw new Error(response.data.message || 'Registration failed');
   };
 
   const logout = async () => {
