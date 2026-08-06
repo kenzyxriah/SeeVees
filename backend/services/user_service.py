@@ -7,6 +7,7 @@ from fastapi import HTTPException, status
 from common.logger import logger
 from common.crypto import Crypto
 from models.user import User
+from models.test import Test
 
 
 def format_profile(user: User) -> dict[str, Any]:
@@ -119,4 +120,51 @@ async def update_user_profile(
 
     logger.info(f"User profile updated successfully: {user.email}")
     return format_profile(user)
+
+
+async def make_user_admin(db: AsyncSession, email: str) -> dict[str, Any]:
+    """
+    Promote a user to the ADMIN role after verifying they have not created any tests.
+
+    Args:
+        db (AsyncSession): Database session.
+        email (str): The email address of the user to promote.
+
+    Returns:
+        dict[str, Any]: The promoted and formatted user profile.
+
+    Raises:
+        HTTPException: If the user is not found, or if they have created tests.
+    """
+    stmt = select(User).where(User.email == email)
+    result = await db.execute(stmt)
+    user = result.scalar_one_or_none()
+
+    if not user:
+        logger.warning(f"Make admin failed: User with email {email} not found")
+        raise HTTPException(
+            status_code=404,
+            detail="User not found"
+        )
+
+    if user.role == "ADMIN":
+        return format_profile(user)
+
+    test_stmt = select(Test).where(Test.created_by_id == user.id)
+    test_result = await db.execute(test_stmt)
+    first_test = test_result.scalar_one_or_none()
+
+    if first_test:
+        logger.warning(f"Make admin failed: User {email} has created tests")
+        raise HTTPException(
+            status_code=400,
+            detail="Cannot promote user to Admin because they have created tests. Please delete their tests first."
+        )
+
+    user.role = "ADMIN"
+    db.add(user)
+    await db.flush()
+    logger.info(f"User {user.email} successfully promoted to ADMIN")
+    return format_profile(user)
+
 

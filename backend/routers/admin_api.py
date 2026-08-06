@@ -6,9 +6,14 @@ from common.logger import logger
 from core.database import get_db
 from core.auth import require_role, User
 from services.retrieve_service import get_all_tests, get_all_submissions
+from pydantic import BaseModel
+from services import make_user_admin
 
 
 router = APIRouter(prefix="/api/v1/admin", tags=["Retrieval"])
+
+class PromoteAdminRequest(BaseModel):
+    email: str
 
 
 @router.get("/tests")
@@ -54,5 +59,27 @@ async def fetch_admin_submissions(
             status_code=500,
             message="Could not retrieve submissions due to a server error"
         )
+
+
+
+
+@router.post("/users/promote-admin")
+async def promote_to_admin(
+    payload: PromoteAdminRequest,
+    current_user: User = Depends(require_role(["ADMIN"])),
+    db: AsyncSession = Depends(get_db)
+):
+    try:
+        profile = await make_user_admin(db=db, email=payload.email)
+        await db.commit()
+        return generate_response(entity=profile, message="User successfully promoted to ADMIN")
+    except Exception as e:
+        logger.exception("An unexpected error occurred during user promotion.\n")
+        return generate_error_response(
+            exception_error=str(e),
+            status_code=getattr(e, "status_code", 500),
+            message=getattr(e, "detail", "Could not promote user due to a server error")
+        )
+
 
 
