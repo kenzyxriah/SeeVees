@@ -73,15 +73,14 @@ async def get_documentation(auth: None = Depends(authenticate_docs)):
     )
 
 
-@app.get("/", tags=["Health"])
-@app.post("/", tags=["Health"])
-def root():
+@app.get("/health", tags=["Health"])
+def health():
     return {"message": "Welcome to SeeVees API"}
 
 
 for router in routers:
     app.include_router(router)
 
-
+app.frontend("/", directory="frontend/dist")
 if __name__ == "__main__":
     uvicorn.run(app)
