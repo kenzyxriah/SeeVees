@@ -2,7 +2,7 @@ services:
   fastapi:
     container_name: fastapi_container
     build:
-      context: .
+      context: ./backend
       dockerfile: Dockerfile
     command: ["./entrypoint.sh"]
     ports:

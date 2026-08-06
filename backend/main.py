@@ -26,7 +26,7 @@ security = HTTPBasic()
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 
-if ENVIRONMENT == "PRODUCTION":
+if ENVIRONMENT == "production":
     allowed_origins = [
         "https://seevees.com",
         "https://www.seevees.com"
