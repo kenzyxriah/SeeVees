@@ -13,5 +13,5 @@ from services.candidate_service import (
 )
 from services.grading_service import grade_submission
 from services.retrieve_service import get_test_by_id, get_all_tests, get_all_submissions, get_submission_by_id
-from services.email_service import send_mock_email
+from services.email_service import send_email
 

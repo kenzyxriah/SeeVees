@@ -16,7 +16,7 @@ from services.employer_service import (
     get_test_submissions,
     update_test_questions,
 )
-from services.email_service import send_mock_email
+from services.email_service import send_email
 from core.config import BASE_URL
 
 
@@ -125,7 +125,7 @@ async def assign_test(
 
         access_link = f"{BASE_URL}/assessment/take?token={assignment.unique_token}"
         background_tasks.add_task(
-            send_mock_email,
+            send_email,
             candidate_email=assignment.candidate_email,
             test_title=test_title,
             access_link=access_link,

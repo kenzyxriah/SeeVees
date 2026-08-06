@@ -145,6 +145,13 @@ async def store_refresh_token(
 ) -> None:
     """
     Store the refresh token and associated user payload in Redis.
+
+    Args:
+        refresh_token (str): The refresh token to store.
+        user_id (str): The user ID associated with the refresh token.
+        role (Role): The role associated with the refresh token.
+        email (str): The email associated with the refresh token.
+        ttl (int): The time-to-live for the refresh token in seconds.
     """
     key = f"refresh:{refresh_token}"
     payload = {
@@ -161,6 +168,11 @@ async def store_refresh_token(
 async def get_refresh_token_payload(refresh_token: str) -> Optional[dict]:
     """
     Retrieve user payload associated with the refresh token from Redis.
+    Args:
+        refresh_token (str): The refresh token to retrieve.
+
+    Returns:
+        Optional[dict]: The user payload associated with the refresh token.
     """
     key = f"refresh:{refresh_token}"
     if not shared.redis_client:
