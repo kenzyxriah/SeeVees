@@ -184,7 +184,9 @@ async def get_submission_by_id(
         select(Submission)
         .where(Submission.id == submission_id)
         .options(
-            selectinload(Submission.assignment).selectinload(TestAssignment.test),
+            selectinload(Submission.assignment)
+            .selectinload(TestAssignment.test)
+            .selectinload(Test.questions),
         )
     )
     result = await db.execute(stmt)
