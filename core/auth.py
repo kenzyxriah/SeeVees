@@ -3,7 +3,7 @@ from typing import Optional, Literal, get_args
 from pydantic import BaseModel
 from fastapi import HTTPException, Depends, Header
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-import jwt, uuid
+import jwt, uuid, secrets, json
 
 from core.config import SECRET_KEY, X_API_KEY
 from common import shared
@@ -127,6 +127,70 @@ def verify_api_key(x_api_key: str = Header(...)):
     if x_api_key != X_API_KEY:
         raise HTTPException(status_code=403, detail="Invalid API key")
     return x_api_key
+
+
+def generate_refresh_token() -> str:
+    """
+    Generate a secure random hex string for use as a refresh token.
+    """
+    return secrets.token_hex(32)
+
+
+async def store_refresh_token(
+    refresh_token: str,
+    user_id: str,
+    role: Role,
+    email: str,
+    ttl: int = 7 * 24 * 3600
+) -> None:
+    """
+    Store the refresh token and associated user payload in Redis.
+    """
+    key = f"refresh:{refresh_token}"
+    payload = {
+        "user_id": user_id,
+        "role": role,
+        "email": email
+    }
+    if shared.redis_client:
+        await shared.redis_client.set(key, json.dumps(payload), ex=ttl)
+    else:
+        logger.warning("Redis client not initialized, could not store refresh token.")
+
+
+async def get_refresh_token_payload(refresh_token: str) -> Optional[dict]:
+    """
+    Retrieve user payload associated with the refresh token from Redis.
+    """
+    key = f"refresh:{refresh_token}"
+    if not shared.redis_client:
+        logger.warning("Redis client not initialized, could not retrieve refresh token.")
+        return None
+    data = await shared.redis_client.get(key)
+    if not data:
+        return None
+    try:
+        return json.loads(data)
+    except Exception as e:
+        logger.error(f"Failed to parse refresh token payload: {e}")
+        return None
+
+
+async def delete_refresh_token(refresh_token: str) -> None:
+    """
+    Remove the refresh token from Redis.
+    """
+    key = f"refresh:{refresh_token}"
+    await shared.redis_client.delete(key)
+
+
+async def delete_access_token(user_id: str) -> None:
+    """
+    Remove the cached access token from Redis.
+    """
+    key = f"token:{user_id}"
+    await shared.redis_client.delete(key)
+
 
 
 

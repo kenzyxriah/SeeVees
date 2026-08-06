@@ -5,7 +5,7 @@ from fastapi import HTTPException
 from common.logger import logger
 from common.crypto import Crypto
 from models.user import User, RoleEnum
-from core.auth import fetch_token
+from core.auth import fetch_token, generate_refresh_token, store_refresh_token
 
 
 async def register_user(
@@ -53,9 +53,11 @@ async def register_user(
     await db.flush()
     await db.refresh(user)
     token = await fetch_token(user_id=str(user.id), role=user.role, email=user.email)
+    refresh_token = generate_refresh_token()
+    await store_refresh_token(refresh_token=refresh_token, user_id=str(user.id), role=user.role, email=user.email)
     logger.info(f"User registered successfully and logged in: {user.email} with role {user.role}")
 
-    return {"access_token": token, "token_type": "bearer"}
+    return {"access_token": token, "refresh_token": refresh_token, "token_type": "bearer"}
 
 
 
@@ -88,6 +90,8 @@ async def authenticate_user(
         raise HTTPException(status_code=401,detail="Invalid email or password")
 
     token = await fetch_token(user_id=str(user.id), role=user.role, email=user.email)
+    refresh_token = generate_refresh_token()
+    await store_refresh_token(refresh_token=refresh_token, user_id=str(user.id), role=user.role, email=user.email)
     logger.info(f"User authenticated successfully: {user.email}")
 
-    return {"access_token": token, "token_type": "bearer"}
+    return {"access_token": token, "refresh_token": refresh_token, "token_type": "bearer"}
