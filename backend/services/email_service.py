@@ -17,10 +17,6 @@ async def send_email_via_resend(to_email: str, subject: str, body: str) -> None:
         logger.warning("RESEND_API_KEY is not set. Email will not be sent.")
         return
 
-    if not shared.http_client:
-        logger.error("Shared HTTP client is not initialized. Email will not be sent.")
-        return
-
     logger.info(f"Preparing email for {to_email} with subject: {subject}")
 
     headers = {
