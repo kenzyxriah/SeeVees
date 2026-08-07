@@ -1990,6 +1990,62 @@ function CandidateQuizView({ token }) {
     return () => clearInterval(timerRef.current);
   }, [step]);
 
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      // Check if test is active before blocking developer shortcuts
+      if (step !== 'active-quiz') return;
+
+      const isMac = navigator.platform.toUpperCase().indexOf('MAC') >= 0;
+      const cmdOrCtrl = isMac ? e.metaKey : e.ctrlKey;
+      const shift = e.shiftKey;
+
+      // F12
+      if (e.key === 'F12' || e.keyCode === 123) {
+        e.preventDefault();
+        e.stopPropagation();
+        return false;
+      }
+
+      // Ctrl + Shift + I / J / C
+      if (cmdOrCtrl && shift && (e.key === 'I' || e.key === 'i' || e.key === 'J' || e.key === 'j' || e.key === 'C' || e.key === 'c' || e.keyCode === 73 || e.keyCode === 74 || e.keyCode === 67)) {
+        e.preventDefault();
+        e.stopPropagation();
+        return false;
+      }
+
+      // Ctrl + U (View Source)
+      if (cmdOrCtrl && (e.key === 'U' || e.key === 'u' || e.keyCode === 85)) {
+        e.preventDefault();
+        e.stopPropagation();
+        return false;
+      }
+
+      // Ctrl + S (Save Page)
+      if (cmdOrCtrl && (e.key === 'S' || e.key === 's' || e.keyCode === 83)) {
+        e.preventDefault();
+        e.stopPropagation();
+        return false;
+      }
+    };
+
+    const handleCopyCut = (e) => {
+      if (step === 'active-quiz') {
+        e.preventDefault();
+        return false;
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown, true);
+    window.addEventListener('copy', handleCopyCut, true);
+    window.addEventListener('cut', handleCopyCut, true);
+
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown, true);
+      window.removeEventListener('copy', handleCopyCut, true);
+      window.removeEventListener('cut', handleCopyCut, true);
+    };
+  }, [step]);
+
   const saveDraft = async (updatedAnswers) => {
     try {
       await api.post(
@@ -2105,7 +2161,20 @@ function CandidateQuizView({ token }) {
   if (step === 'active-quiz' && quizDetails) {
     const currentQuestion = quizDetails.questions[currentQuestionIdx];
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', maxWidth: '800px', margin: '0 auto' }}>
+      <div 
+        style={{ 
+          display: 'flex', 
+          flexDirection: 'column', 
+          gap: '1.5rem', 
+          maxWidth: '800px', 
+          margin: '0 auto',
+          userSelect: 'none',
+          WebkitUserSelect: 'none',
+          MozUserSelect: 'none',
+          msUserSelect: 'none'
+        }}
+        onContextMenu={(e) => e.preventDefault()}
+      >
         <div className="glass-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '1rem 2rem' }}>
           <h3>{quizDetails.title}</h3>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>

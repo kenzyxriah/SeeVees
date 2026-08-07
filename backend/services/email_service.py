@@ -1,8 +1,16 @@
 import smtplib
+import socket
 import email.message as em
 from datetime import datetime
 from common.logger import logger
 from core.config import BASE_URL, SMTP_SERVER, SENDER_EMAIL, SENDER_PASSWORD
+
+orig_getaddrinfo = socket.getaddrinfo
+def getaddrinfo_ipv4_only(*args, **kwargs):
+    responses = orig_getaddrinfo(*args, **kwargs)
+    return [r for r in responses if r[0] == socket.AF_INET]
+socket.getaddrinfo = getaddrinfo_ipv4_only
+
 
 
 def send_email_via_smtp(to_email: str, subject: str, body: str) -> None:
