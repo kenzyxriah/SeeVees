@@ -6,12 +6,14 @@ from fastapi import FastAPI, Depends, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.openapi.utils import get_openapi
+from core.config import ENVIRONMENT
+import os
 
-# Force IPv4 resolution globally for all socket connections to bypass Docker IPv6 routing blocks
-orig_getaddrinfo = socket.getaddrinfo
-def getaddrinfo_ipv4_only(host, port, family=0, type=0, proto=0, flags=0):
-    return orig_getaddrinfo(host, port, socket.AF_INET, type, proto, flags)
-socket.getaddrinfo = getaddrinfo_ipv4_only
+if ENVIRONMENT != "production":
+    orig_getaddrinfo = socket.getaddrinfo
+    def getaddrinfo_ipv4_only(host, port, family=0, type=0, proto=0, flags=0):
+        return orig_getaddrinfo(host, port, socket.AF_INET, type, proto, flags)
+    socket.getaddrinfo = getaddrinfo_ipv4_only
 
 
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
