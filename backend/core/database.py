@@ -1,12 +1,14 @@
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from sqlalchemy.orm import DeclarativeBase
-from core.config import POSTGRES_URL
+from core.config import POSTGRES_URL, ENVIRONMENT
 
+args = {"ssl": "require"} if ENVIRONMENT == "production" else {}
 
 engine = create_async_engine(
     POSTGRES_URL,
     echo=False,
     pool_pre_ping=True,
+    connect_args=args,
 )
 
 AsyncSessionLocal = async_sessionmaker(
