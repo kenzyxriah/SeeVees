@@ -7,6 +7,8 @@ from services.employer_service import (
     get_test_submissions,
     export_submissions_to_csv,
     bulk_assign_candidates_from_csv,
+    duplicate_test,
+    update_test_metadata,
 )
 from services.candidate_service import (
     get_assigned_test_by_token,

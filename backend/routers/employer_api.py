@@ -2,7 +2,7 @@ import uuid
 from fastapi import APIRouter, Depends, Query, status, BackgroundTasks, HTTPException, Response, UploadFile, File
 from sqlalchemy.ext.asyncio import AsyncSession
 from pydantic import BaseModel, Field, field_validator
-from typing import Literal
+from typing import Literal, Optional
 from datetime import datetime
 
 from common.api_response import generate_response, generate_error_response
@@ -18,6 +18,8 @@ from services.employer_service import (
     update_test_questions,
     export_submissions_to_csv,
     bulk_assign_candidates_from_csv,
+    duplicate_test,
+    update_test_metadata,
 )
 from services.email_service import send_email
 from core.config import BASE_URL
@@ -67,6 +69,12 @@ class AssignTestRequest(BaseModel):
     class Config:
         extra = "forbid"
 
+class UpdateTestMetadataRequest(BaseModel):
+    title: str = Field(..., min_length=4, max_length=255)
+    
+    class Config:
+        extra = "forbid"
+
 router = APIRouter(prefix="/api/v1/employer", tags=["Employer"])
 
 
@@ -103,6 +111,78 @@ async def create_candidate_test(
             exception_error=str(e),
             status_code=500,
             message="Could not create test due to a server error"
+        )
+
+@router.post("/tests/{test_id}/duplicate")
+async def duplicate_candidate_test(
+    test_id: int,
+    current_user: User = Depends(require_role(["EMPLOYER"])),
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Duplicate an existing test's metadata and questions.
+    """
+    try:
+        new_test = await duplicate_test(
+            db=db,
+            test_id=test_id,
+            employer_id=current_user.user_id
+        )
+        return generate_response(
+            entity={
+                "id": new_test.id,
+                "title": new_test.title,
+                "duration_minutes": new_test.duration_minutes,
+                "pass_score": new_test.pass_score,
+            },
+            message="Test duplicated successfully"
+        )
+    except Exception as e:
+        status_code = getattr(e, "status_code", 500)
+        detail = getattr(e, "detail", str(e))
+        logger.exception(f"Cannot duplicate test {test_id} for employer {current_user.user_id}: {detail}")
+        return generate_error_response(
+            exception_error=detail,
+            status_code=status_code,
+            message=detail
+        )
+
+
+
+@router.patch("/tests/{test_id}/metadata")
+async def update_metadata(
+    test_id: int,
+    request: UpdateTestMetadataRequest,
+    current_user: User = Depends(require_role(["EMPLOYER"])),
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Update test title metadata.
+    """
+    try:
+        test = await update_test_metadata(
+            db=db,
+            test_id=test_id,
+            employer_id=current_user.user_id,
+            title=request.title
+        )
+        return generate_response(
+            entity={
+                "id": test.id,
+                "title": test.title,
+                "duration_minutes": test.duration_minutes,
+                "pass_score": test.pass_score,
+            },
+            message="Test title updated successfully"
+        )
+    except Exception as e:
+        status_code = getattr(e, "status_code", 500)
+        detail = getattr(e, "detail", str(e))
+        logger.exception(f"Cannot update metadata for test {test_id}: {detail}")
+        return generate_error_response(
+            exception_error=detail,
+            status_code=status_code,
+            message=detail
         )
 
 
@@ -160,7 +240,7 @@ async def assign_test(
 @router.get("/tests")
 async def fetch_employer_tests(
     start: int = Query(0, ge=0),
-    limit: int = Query(10, ge=1, le=100),
+    limit: int = Query(30, ge=1, le=100),
     current_user: User = Depends(require_role(["EMPLOYER"])),
     db: AsyncSession = Depends(get_db)
 ):
@@ -212,6 +292,9 @@ async def fetch_test_submissions_for_employer(
     test_id: int,
     start: int = Query(0, ge=0),
     limit: int = Query(10, ge=1, le=100),
+    sort_by: Literal["time", "score"] = Query("time", description="Sort by field: 'time' or 'score'"),
+    sort_order: Literal["desc", "asc"] = Query("desc", description="Sort order: 'asc' or 'desc'"),
+    is_passed: Optional[bool] = Query(None, description="Filter by passed/failed"),
     current_user: User = Depends(require_role(["EMPLOYER"])),
     db: AsyncSession = Depends(get_db)
 ):
@@ -225,6 +308,9 @@ async def fetch_test_submissions_for_employer(
             employer_id=current_user.user_id,
             start=start,
             limit=limit,
+            sort_by=sort_by,
+            sort_order=sort_order,
+            is_passed=is_passed,
         )
         return generate_response(entity=submissions, message="Test submissions retrieved successfully")
     except Exception as e:

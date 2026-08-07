@@ -3,7 +3,7 @@ import uuid
 import io
 import asyncio
 from datetime import datetime, timedelta, timezone
-from typing import Any, Optional
+from typing import Any, Optional, Literal
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
@@ -73,6 +73,54 @@ async def create_test(
     await db.refresh(test)
     logger.info(f"Test created successfully: ID {test.id}, Title: '{test.title}' by Employer {employer_id}")
     return test
+
+
+async def duplicate_test(
+    db: AsyncSession,
+    test_id: int,
+    employer_id: uuid.UUID,
+) -> Test:
+    """
+    Duplicate a test owned by an employer, copying its metadata and questions.
+    """
+    stmt = (
+        select(Test)
+        .where(Test.id == test_id, Test.created_by_id == employer_id)
+        .options(selectinload(Test.questions))
+    )
+    res = await db.execute(stmt)
+    original = res.scalar_one_or_none()
+    if not original:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Test not found or you do not have permission to access it."
+        )
+
+    duplicated = Test(
+        created_by_id=employer_id,
+        title=f"{original.title} (Copy)",
+        pass_score=original.pass_score,
+        duration_minutes=original.duration_minutes,
+    )
+    db.add(duplicated)
+    await db.flush()
+
+    for q in original.questions:
+        question = Question(
+            test_id=duplicated.id,
+            type=q.type,
+            content=q.content,
+            options=q.options,
+            test_cases=q.test_cases,
+            correct_answer=q.correct_answer,
+            points=q.points,
+        )
+        db.add(question)
+
+    await db.flush()
+    await db.refresh(duplicated)
+    logger.info(f"Test duplicated successfully: ID {test_id} -> ID {duplicated.id} by Employer {employer_id}")
+    return duplicated
 
 
 async def delete_test(db: AsyncSession, test_id: int, employer_id: uuid.UUID) -> bool:
@@ -216,6 +264,9 @@ async def get_test_submissions(
     employer_id: uuid.UUID,
     start: int = 0,
     limit: int = 10,
+    sort_by: str = "time",
+    sort_order: str = "desc",
+    is_passed: Optional[bool] = None,
 ) -> dict[str, Any]:
     """
     Retrieve a paginated list of submissions for a test owned by an employer.
@@ -226,6 +277,9 @@ async def get_test_submissions(
         employer_id (uuid.UUID): Employer User ID.
         start (int, optional): Starting offset index. Defaults to 0.
         limit (int, optional): Maximum items to return. Defaults to 10.
+        sort_by (str, optional): Property to sort by ('time', 'score'). Defaults to 'time'.
+        sort_order (str, optional): Order of sorting ('asc', 'desc'). Defaults to 'desc'.
+        is_passed (Optional[bool], optional): Filter for pass/fail. Defaults to None.
 
     Returns:
         dict[str, Any]: Dictionary containing total_count and items summary.
@@ -237,8 +291,21 @@ async def get_test_submissions(
         .join(TestAssignment)
         .where(TestAssignment.test_id == test.id)
         .options(selectinload(Submission.assignment))
-        .order_by(Submission.submitted_at.desc())
     )
+
+    if is_passed is not None:
+        stmt = stmt.where(Submission.is_passed == is_passed)
+
+    sort_mapping = {
+        "score": Submission.score,
+        "time": Submission.submitted_at,
+    }
+    order_col = sort_mapping.get(sort_by, Submission.submitted_at)
+
+    if sort_order == "asc":
+        stmt = stmt.order_by(order_col.asc())
+    else:
+        stmt = stmt.order_by(order_col.desc())
 
     paginated_res = await paginate_query(db, stmt, start=start, limit=limit)
     raw_submissions: list[Submission] = paginated_res["items"]
@@ -401,4 +468,31 @@ async def bulk_assign_candidates_from_csv(
         "total_uploaded": total_uploaded,
         "successfully_assigned": successfully_assigned,
     }
+
+
+async def update_test_metadata(
+    db: AsyncSession,
+    test_id: int,
+    employer_id: uuid.UUID,
+    title: str,
+) -> Test:
+    """
+    Update test metadata .
+
+    Args:
+        db (AsyncSession): Database session.
+        test_id (int): Test ID.
+        employer_id (uuid.UUID): Employer User ID.
+        title (str): New test title.
+
+    Returns:
+        Test: Updated test.
+    """
+    test = await get_test_by_id(db, test_id, employer_id)
+    test.title = title
+    db.add(test)
+    await db.flush()
+    await db.refresh(test)
+    logger.info(f"Updated metadata for Test ID {test_id}: title='{title}'")
+    return test
 
