@@ -25,6 +25,11 @@ export default function App() {
   // Sync hash state with currentView
   useEffect(() => {
     const handleHashChange = () => {
+      const pathname = window.location.pathname;
+      if (pathname.includes('/assessment/result/')) {
+        setCurrentView('results-view');
+        return;
+      }
       const hash = window.location.hash || '#/';
       if (hash === '#/' || hash === '') {
         setCurrentView('landing');
@@ -57,16 +62,19 @@ export default function App() {
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
 
-  // Once auth finishes loading, if there's a candidate token: logout any existing user, then start assessment
+  // Once auth finishes loading, if there's a candidate token or it's a results view: logout any existing user
   useEffect(() => {
     if (loading) return; // wait until auth check is done
-    if (pendingToken) {
+    const isResultsView = window.location.pathname.includes('/assessment/result/');
+    if (pendingToken || isResultsView) {
       if (user) {
         logout(); // kick out any logged-in employer/admin
       }
-      setCandidateToken(pendingToken);
-      window.location.hash = `#/assessment/take?token=${pendingToken}`;
-      setPendingToken(''); // clear so this doesn't re-run
+      if (pendingToken) {
+        setCandidateToken(pendingToken);
+        window.location.hash = `#/assessment/take?token=${pendingToken}`;
+        setPendingToken(''); // clear so this doesn't re-run
+      }
     }
   }, [loading, pendingToken]);
 
@@ -74,7 +82,8 @@ export default function App() {
   useEffect(() => {
     if (loading) return;
     const hash = window.location.hash;
-    if (hash.startsWith('#/assessment/take')) {
+    const pathname = window.location.pathname;
+    if (hash.startsWith('#/assessment/take') || pathname.includes('/assessment/result/')) {
       return;
     }
     if (user) {
@@ -300,7 +309,7 @@ function Navbar({ currentView, navigate, user, logout, onProfileClick, showProfi
             </button>
           </>
         ) : (
-          currentView !== 'login' && currentView !== 'register' && currentView !== 'assessment-take' && (
+          currentView !== 'login' && currentView !== 'register' && currentView !== 'assessment-take' && currentView !== 'results-view' && (
             <button className="btn-primary" onClick={() => navigate('login')}>
               Sign In
             </button>

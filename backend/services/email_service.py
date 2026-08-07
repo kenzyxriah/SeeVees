@@ -39,11 +39,11 @@ def send_email(candidate_email: str, test_title: str, access_link: str, expires_
     subject = f"You have been assigned a technical test: {test_title}"
     body = (
         f"""Good day,\n\n
-        You have been invited to take a technical assessment: {test_title}.\n\n
-        Access Link: {access_link}\n
-        Expires At: {expires_at.strftime('%Y-%m-%d %H:%M:%S')}\n\n
-        Best regards,\n
-        SeeVees Team"""
+You have been invited to take a technical assessment: {test_title}.\n\n
+Access Link: {access_link}\n
+Expires At: {expires_at.strftime('%Y-%m-%d %H:%M:%S')}\n\n
+Best regards,\n
+SeeVees Team"""
     )
     send_email_via_smtp(candidate_email, subject, body)
 
@@ -56,10 +56,10 @@ def send_submission_result_email(candidate_email: str, test_title: str, submissi
     subject = f"Your results for: {test_title}"
     body = (
         f"""Good day,\n\n
-        Your results for the assessment '{test_title}' are ready.\n\n
-        You can view your score and breakdown at any time using the link below:\n
-        {result_link}\n\n
-        Best regards,\n
-        SeeVees Team"""
+Your results for the assessment '{test_title}' are ready.\n\n
+You can view your score and breakdown at any time using the link below:\n
+{result_link}\n\n
+Best regards,\n
+SeeVees Team"""
     )
     send_email_via_smtp(candidate_email, subject, body)
