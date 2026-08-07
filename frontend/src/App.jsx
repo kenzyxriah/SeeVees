@@ -1100,6 +1100,48 @@ function ManageTestsView({ tests, reload }) {
   const [expiresIn, setExpiresIn] = useState(24);
   const [assignedLink, setAssignedLink] = useState('');
   const [assigning, setAssigning] = useState(false);
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [fileError, setFileError] = useState('');
+  const [bulkResult, setBulkResult] = useState(null);
+  const fileInputRef = useRef(null);
+
+  const handleEmailChange = (e) => {
+    const val = e.target.value;
+    setCandidateEmail(val);
+    if (!val) {
+      setSelectedFile(null);
+      setFileError('');
+      setBulkResult(null);
+    }
+  };
+
+  const handleFileChange = (e) => {
+    setFileError('');
+    setBulkResult(null);
+    setAssignedLink('');
+    const file = e.target.files[0];
+    if (!file) return;
+
+    const max_size = 2 * 1024 * 1024;
+    if (file.size > max_size) {
+      setFileError('File size exceeds the maximum allowed limit of 2MB');
+      setSelectedFile(null);
+      setCandidateEmail('');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+
+    setSelectedFile(file);
+    setCandidateEmail(file.name);
+  };
+
+  const clearFile = () => {
+    setSelectedFile(null);
+    setCandidateEmail('');
+    setFileError('');
+    setBulkResult(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
 
   const selectedTestRef = useRef(selectedTest);
   const selectedSubmissionRef = useRef(selectedSubmission);
@@ -1218,18 +1260,59 @@ function ManageTestsView({ tests, reload }) {
     if (!selectedTest) return;
     setAssigning(true);
     setAssignedLink('');
+    setFileError('');
+    setBulkResult(null);
+
     try {
-      const res = await api.post('/employer/tests/assign', {
-        test_id: selectedTest.id,
-        candidate_email: candidateEmail,
-        expires_in_hours: expiresIn,
-      });
-      if (res.data.succeeded) {
-        setAssignedLink(`${window.location.origin}/?token=${res.data.entity.token}`);
-        setCandidateEmail('');
-      } else { alert(res.data.message); }
-    } catch (err) { alert('Assignment failed: ' + (err.response?.data?.message || err.message)); }
-    finally { setAssigning(false); }
+      if (selectedFile) {
+        // Bulk assign via CSV file upload
+        const formData = new FormData();
+        formData.append('file', selectedFile);
+
+        const res = await api.post(`/employer/tests/${selectedTest.id}/assign/bulk`, formData, {
+          headers: {
+            'Content-Type': 'multipart/form-data',
+          },
+        });
+
+        if (res.data.succeeded) {
+          const summary = res.data.entity;
+          setBulkResult(summary);
+          clearFile();
+          // Reload submissions list
+          const subRes = await api.get(`/employer/tests/${selectedTest.id}/submissions`);
+          if (subRes.data.succeeded) {
+            setSubmissions(subRes.data.entity.items || []);
+          }
+        } else {
+          setFileError(res.data.message || 'Bulk assignment failed.');
+        }
+      } else {
+        // Single candidate assign via JSON
+        const res = await api.post('/employer/tests/assign', {
+          test_id: selectedTest.id,
+          candidate_email: candidateEmail.trim(),
+          expires_in_hours: expiresIn,
+        });
+
+        if (res.data.succeeded) {
+          setAssignedLink(`${window.location.origin}/?token=${res.data.entity.token}`);
+          setCandidateEmail('');
+          // Reload submissions list
+          const subRes = await api.get(`/employer/tests/${selectedTest.id}/submissions`);
+          if (subRes.data.succeeded) {
+            setSubmissions(subRes.data.entity.items || []);
+          }
+        } else {
+          setFileError(res.data.message || 'Assignment failed.');
+        }
+      }
+    } catch (err) {
+      const errMsg = err.response?.data?.message || err.response?.data?.detail || err.message;
+      setFileError('Assignment failed: ' + errMsg);
+    } finally {
+      setAssigning(false);
+    }
   };
 
   // ── TESTS TABLE ──────────────────────────────────────────
@@ -1357,21 +1440,166 @@ function ManageTestsView({ tests, reload }) {
                 </div>
               </div>
 
-            <div className="flat-card" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-              <h3>Assign to Candidate</h3>
+            <div className="flat-card" style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+              <h3 style={{ margin: 0 }}>Assign to Candidate</h3>
+              
+              {fileError && (
+                <div style={{
+                  color: 'var(--danger)',
+                  background: 'rgba(220, 38, 38, 0.08)',
+                  border: '1px solid rgba(220, 38, 38, 0.2)',
+                  borderRadius: '8px',
+                  padding: '0.75rem 1rem',
+                  fontSize: '0.85rem',
+                  fontWeight: 500
+                }}>
+                  {fileError}
+                </div>
+              )}
+
+              {bulkResult && (
+                <div style={{
+                  color: 'var(--success)',
+                  background: 'rgba(5, 150, 105, 0.08)',
+                  border: '1px solid rgba(5, 150, 105, 0.2)',
+                  borderRadius: '8px',
+                  padding: '0.75rem 1rem',
+                  fontSize: '0.85rem'
+                }}>
+                  <p style={{ fontWeight: 700, marginBottom: '0.25rem' }}>Bulk assignment completed successfully!</p>
+                  <ul style={{ paddingLeft: '1.25rem', margin: 0, fontSize: '0.82rem' }}>
+                    <li>Total unique emails detected: <strong>{bulkResult.total_uploaded}</strong></li>
+                    <li>Newly assigned & invited: <strong>{bulkResult.successfully_assigned}</strong></li>
+                    {bulkResult.total_uploaded - bulkResult.successfully_assigned > 0 && (
+                      <li>Skipped (already assigned/active): <strong>{bulkResult.total_uploaded - bulkResult.successfully_assigned}</strong></li>
+                    )}
+                  </ul>
+                </div>
+              )}
+
               <form onSubmit={handleAssign} style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
-                <div style={{ flex: '2', minWidth: '200px' }}>
+                <div style={{ flex: '2', minWidth: '200px', position: 'relative' }}>
                   <label style={{ display: 'block', marginBottom: '0.4rem', fontSize: '0.85rem' }}>Candidate Email</label>
-                  <input className="input-field" type="email" required value={candidateEmail} onChange={(e) => setCandidateEmail(e.target.value)} />
+                  <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                    <input
+                      className="input-field"
+                      type="text"
+                      placeholder={selectedFile ? "" : "Enter candidate email..."}
+                      value={candidateEmail}
+                      onChange={handleEmailChange}
+                      readOnly={!!selectedFile}
+                      required
+                      style={{
+                        paddingRight: selectedFile ? '2.5rem' : (candidateEmail ? '2.5rem' : '10.5rem'),
+                        backgroundColor: selectedFile ? 'rgba(99, 102, 241, 0.03)' : undefined,
+                        borderColor: selectedFile ? 'rgba(99, 102, 241, 0.4)' : undefined,
+                        fontWeight: selectedFile ? 600 : undefined,
+                        color: selectedFile ? '#6366f1' : undefined
+                      }}
+                    />
+                    
+                    {/* Hidden input for CSV file upload */}
+                    <input
+                      type="file"
+                      ref={fileInputRef}
+                      onChange={handleFileChange}
+                      accept=".csv"
+                      style={{ display: 'none' }}
+                    />
+
+                    {/* Show "Upload CSV" button if no text is entered */}
+                    {!candidateEmail && !selectedFile && (
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        style={{
+                          position: 'absolute',
+                          right: '8px',
+                          top: '50%',
+                          transform: 'translateY(-50%)',
+                          background: 'rgba(99, 102, 241, 0.08)',
+                          border: '1px solid rgba(99, 102, 241, 0.2)',
+                          borderRadius: '6px',
+                          padding: '0.4rem 0.8rem',
+                          fontSize: '0.78rem',
+                          fontWeight: 600,
+                          color: '#6366f1',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '0.4rem',
+                          transition: 'all 0.15s ease',
+                          cursor: 'pointer'
+                        }}
+                        onMouseEnter={(e) => {
+                          e.currentTarget.style.background = 'rgba(99, 102, 241, 0.15)';
+                          e.currentTarget.style.borderColor = 'rgba(99, 102, 241, 0.35)';
+                        }}
+                        onMouseLeave={(e) => {
+                          e.currentTarget.style.background = 'rgba(99, 102, 241, 0.08)';
+                          e.currentTarget.style.borderColor = 'rgba(99, 102, 241, 0.2)';
+                        }}
+                      >
+                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
+                        </svg>
+                        Upload CSV
+                      </button>
+                    )}
+
+                    {/* Show "✕" clear button if file is selected */}
+                    {selectedFile && (
+                      <button
+                        type="button"
+                        onClick={clearFile}
+                        style={{
+                          position: 'absolute',
+                          right: '12px',
+                          top: '50%',
+                          transform: 'translateY(-50%)',
+                          background: 'none',
+                          border: 'none',
+                          color: 'var(--danger)',
+                          fontSize: '1.1rem',
+                          cursor: 'pointer',
+                          padding: '4px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center'
+                        }}
+                        title="Clear selected file"
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </div>
                 </div>
-                <div style={{ width: '130px' }}>
+                
+                {/* Expires input is only used/visible if we're not uploading a file */}
+                <div style={{ width: '130px', opacity: selectedFile ? 0.5 : 1, transition: 'opacity 0.2s' }}>
                   <label style={{ display: 'block', marginBottom: '0.4rem', fontSize: '0.85rem' }}>Expires In (hrs)</label>
-                  <input className="input-field" type="number" required min="1" value={expiresIn} onChange={(e) => setExpiresIn(parseInt(e.target.value))} />
+                  <input
+                    className="input-field"
+                    type="number"
+                    required
+                    min="1"
+                    disabled={!!selectedFile}
+                    value={expiresIn}
+                    onChange={(e) => setExpiresIn(parseInt(e.target.value))}
+                  />
                 </div>
-                <button className="btn-primary" type="submit" disabled={assigning}>{assigning ? 'Assigning...' : 'Assign & Invite'}</button>
+
+                <button
+                  className="btn-primary"
+                  type="submit"
+                  disabled={assigning}
+                  style={{ minWidth: '130px' }}
+                >
+                  {assigning ? 'Processing...' : (selectedFile ? 'Bulk Assign' : 'Assign & Invite')}
+                </button>
               </form>
+
               {assignedLink && (
-                <div className="flat-card" style={{ background: 'rgba(16,185,129,0.1)', borderColor: 'rgba(16,185,129,0.3)' }}>
+                <div className="flat-card" style={{ background: 'rgba(16,185,129,0.1)', borderColor: 'rgba(16,185,129,0.3)', marginTop: '0.5rem' }}>
                   <p style={{ fontSize: '0.85rem', color: 'var(--success)', fontWeight: 600, marginBottom: '0.5rem' }}>Invitation link created:</p>
                   <input className="input-field" readOnly value={assignedLink} onClick={(e) => e.target.select()} style={{ fontSize: '0.85rem' }} />
                 </div>

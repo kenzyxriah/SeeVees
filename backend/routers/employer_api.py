@@ -372,15 +372,11 @@ async def bulk_assign_candidates(
     """
     Bulk assign candidate emails to a test from an uploaded CSV file (up to 2MB).
     """
-    # 1. Enforce 2MB size limit securely
+
     max_size = 2 * 1024 * 1024 # 2MB in bytes
     contents = await file.read(max_size + 1)
     if len(contents) > max_size:
-        return generate_error_response(
-            exception_error="File exceeds 2MB limit",
-            status_code=400,
-            message="File size exceeds the maximum allowed limit of 2MB"
-        )
+        raise HTTPException(status_code=400, detail="File size exceeds 2MB limit")
 
     try:
         summary = await bulk_assign_candidates_from_csv(
