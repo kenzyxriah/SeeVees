@@ -1,6 +1,6 @@
 # Production Deployment Guide: SeeVees
 
-This guide outlines the step-by-step process to deploy SeeVees in production using **Render** (unified Docker container hosting), **Supabase** (PostgreSQL database), **Upstash** (Redis cache), and **UptimeRobot** (Keep-Alive monitor).
+This guide outlines the step-by-step process to deploy SeeVees in production using **Render** (unified Docker container hosting), **Neon** (PostgreSQL database), **Upstash** (Redis cache), **Resend** (transactional email service), and **Windows Task Scheduler** (Keep-Alive monitor).
 
 ---
 
@@ -9,7 +9,7 @@ This guide outlines the step-by-step process to deploy SeeVees in production usi
 Neon provides a serverless PostgreSQL database with a permanent free tier.
 
 1. **Sign Up**:
-   - Visit [neon.tech](https://neon.tech) and click **Sign Up** 
+   - Visit [neon.tech](https://neon.tech) and click **Sign Up** (signing in with your Google or GitHub account is easiest).
 2. **Create a Project**:
    - Give your project a name (e.g., `SeeVees`).
    - Select a PostgreSQL version (e.g., v16).
@@ -18,12 +18,11 @@ Neon provides a serverless PostgreSQL database with a permanent free tier.
 3. **Get Connection Credentials**:
    - After creation, you will see a connection string dialog.
    - Select the **Connection string** dropdown and look for the parts of the URI:
-     * **Host**: `ep-young....us-east-x.aws.neon.tech` (or your specific host)
+     * **Host**: `ep-young-firefly-axai4dbo.c-4.us-east-2.aws.neon.tech` (or your specific host)
      * **Database Name**: `neondb` (default database name)
      * **Port**: `5432`
      * **User**: `neondb_owner`
      * **Password**: Your unique generated password string.
-
 
 ---
 
@@ -37,7 +36,7 @@ Upstash provides a serverless Redis database with a permanent free tier.
    - From the console, click **Create Database**.
    - **Name**: `seevees-redis`
    - **Type**: `Standard`
-   - **Region**: Choose the same region as your Supabase database or closest to your Render server to minimize latency.
+   - **Region**: Choose the same region as your database or closest to your Render server to minimize latency.
    - Click **Create**.
 3. **Get Connection Credentials**:
    - Scroll down to the **Endpoint** and **Credentials** section.
@@ -48,27 +47,68 @@ Upstash provides a serverless Redis database with a permanent free tier.
 
 ---
 
-## Step 3: Deploy on Render
+## Step 3: Set Up Resend (Email)
 
-Render will host your unified Docker container. It automatically pulls your codebase from GitHub, compiles the React frontend assets, bundles it with the FastAPI backend, and serves it on port 8080.
+Resend is a developer-friendly transactional email service that ensures your invitations and results land in candidates' primary Inboxes.
 
 1. **Sign Up**:
-   - Go to [render.com](https://render.com) and sign up using your **GitHub account** (this links your repositories automatically).
+   - Visit [resend.com](https://resend.com) and create a free account.
+2. **Add Your Domain**:
+   - Go to **Domains** on the Resend dashboard and click **Add Domain**.
+   - Enter your domain: `seevees.name.ng`.
+3. **Configure DNS Records at Whogohost**:
+   - Go to Whogohost's client portal and open **DNS Management** for your domain.
+   - Click **Create DNS Zone** and enter **`216.24.57.1`** (this is Render's load balancer IP address) when prompted for the IP address.
+   - Click **+ Add DNS Record** to add each of the following records displayed in your Resend dashboard:
+     * **Record 1 (DKIM)**: 
+       * **Record Type**: `TXT`
+       * **Name**: `resend._domainkey`
+       * **RDATA**: `[Paste your unique p=MIGfMA... content]`
+     * **Record 2 (SPF - MX)**: 
+       * **Record Type**: `MX`
+       * **Name**: `send`
+       * **Preference**: `10` (Whogohost's name for Priority)
+       * **Mail Exchange Server**: `[Paste your feedback...ses.com content]`
+     * **Record 3 (SPF - TXT)**: 
+       * **Record Type**: `TXT`
+       * **Name**: `send`
+       * RDATA: `[Paste your v=spf1... content]`
+     * **Record 4 (DMARC)**: 
+       * **Record Type**: `TXT`
+       * **Name**: `_dmarc`
+       * **RDATA**: `v=DMARC1; p=none;`
+
+> [!NOTE]
+> **Subdomain vs. Main Mail Records**
+> Whogohost creates a default `mail CNAME seevees.name.ng` record when initializing your DNS zone. The new Resend records will **not conflict** with it because Resend uses a dedicated subdomain **`send`** (`send.seevees.name.ng`) specifically to dispatch invites, leaving other subdomains untouched.
+
+4. **Verify Domain**:
+   - Go back to Resend and click **Verify**. Propagation can take a few minutes.
+5. **Generate API Key**:
+   - Go to **API Keys** on Resend, click **Create API Key**, give it a name (e.g., `SeeVees Prod`), set permissions to *Sending Access*, and copy the key (starts with `re_...`).
+
+---
+
+## Step 4: Deploy on Render
+
+Render hosts your unified Docker container. It pulls your repository, compiles React assets, bundles it with the FastAPI backend, and serves it on the `.onrender.com` subdomain.
+
+1. **Sign Up**:
+   - Go to [render.com](https://render.com) and log in using your **GitHub account**.
 2. **Create a Web Service**:
    - Click the **New+** button in the top right and select **Web Service**.
    - Select **Build and deploy from a Git repository**.
    - Connect your `SeeVees` repository (`https://github.com/kenzyxriah/SeeVees`).
 3. **Configure Service Settings**:
    - **Name**: `seevees`
-   - **Region**: Choose the same region as your databases.
    - **Branch**: `q_dev` (or the branch you want to deploy from).
-   - **Runtime**: Select **Docker** (Render will automatically look for the root `Dockerfile` and run `./entrypoint.sh`).
+   - **Runtime**: Select **Docker**.
    - **Instance Type**: Select **Free**.
 4. **Configure Environment Variables**:
-   - Under the **Environment Variables** section, add the following key-value pairs:
+   - Under **Environment Variables**, add the following key-value pairs:
      * `ENVIRONMENT` = `production`
      * `SECRET_KEY` = `[Generate a secure 64-character random string]`
-     * `BASE_URL` = `https://seevees.name.ng`
+     * `BASE_URL` = `https://seevees.onrender.com`
      * `X_API_KEY` = `[Your API Key]`
      * `POSTGRES_USER` = `neondb_owner`
      * `POSTGRES_PASSWORD` = `[Your Neon Password]`
@@ -78,18 +118,16 @@ Render will host your unified Docker container. It automatically pulls your code
      * `REDIS_HOST` = `[Your Upstash Endpoint Host]`
      * `REDIS_PORT` = `[Your Upstash Port]`
      * `REDIS_PASSWORD` = `[Your Upstash Password]`
-     * `SMTP_SERVER` = `smtp.gmail.com`
-     * `SENDER_EMAIL` = `[Your Gmail Address]`
-     * `SENDER_PASSWORD` = `[Your Gmail App Password]`
+     * `RESEND_API_KEY` = `[Your Resend API Key starting with re_...]`
    - Click **Create Web Service**.
-5. **Add Your Custom Domain**:
+5. **Add Your Custom Domain- if custom domain**:
    - Once the service starts deploying, go to **Settings** > **Custom Domains** inside your Render service dashboard.
    - Add your custom domain: `seevees.name.ng` (and optionally `www.seevees.name.ng`).
    - Log into your DNS provider (where you registered `seevees.name.ng`) and configure the records Render instructs you to add (typically an `A` record pointing to Render's IP address and a `CNAME` for the `www` subdomain pointing to your Render hostname).
 
 ---
 
-## Step 4: Configure Silent Windows Keep-Alive Task
+## Step 5: Configure Silent Windows Keep-Alive Task
 
 Because Render's free tier spins down your application after 15 minutes of inactivity, you can configure your local Windows PC to automatically ping it every 12 minutes to keep it running while your computer is on, without any command windows flashing.
 
@@ -97,7 +135,7 @@ Because Render's free tier spins down your application after 15 minutes of inact
 
 1. Create a file named `keep_alive.vbs` in your project root folder with the following content:
    ```vbs
-   CreateObject("Wscript.Shell").Run "powershell.exe -NoProfile -Command Invoke-RestMethod -Uri https://seevees.name.ng/health -Method Get", 0, True
+   CreateObject("Wscript.Shell").Run "powershell.exe -NoProfile -Command Invoke-RestMethod -Uri https://seevees.onrender.com/health -Method Get", 0, True
    ```
 
 2. Open **PowerShell** and register the task to execute this script silently:
@@ -109,5 +147,3 @@ Because Render's free tier spins down your application after 15 minutes of inact
 1. Registers a new scheduled task named `SeeVeesKeepAlive` repeating every 12 minutes (`/mo 12`).
 2. Runs the lightweight VBScript script silently using `wscript.exe` with window mode `0` (totally hidden).
 3. Executes the background PowerShell request without ever displaying a command console window.
-
-

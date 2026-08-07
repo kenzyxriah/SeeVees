@@ -22,7 +22,5 @@ POSTGRES_PORT: str = config("POSTGRES_PORT")
 POSTGRES_DB: str = config("POSTGRES_DB")
 POSTGRES_URL: str = f"postgresql+asyncpg://{POSTGRES_USER}:{POSTGRES_PASSWORD}@{POSTGRES_HOST}:{POSTGRES_PORT}/{POSTGRES_DB}"
 
-SMTP_SERVER: str = config("SMTP_SERVER", default="smtp.gmail.com")
-SENDER_EMAIL: str = config("SENDER_EMAIL", default="")
-SENDER_PASSWORD: str = config("SENDER_PASSWORD", default="")
+RESEND_API_KEY: str = config("RESEND_API_KEY", default="")
 
