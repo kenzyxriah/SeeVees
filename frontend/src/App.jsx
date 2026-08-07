@@ -1315,6 +1315,34 @@ function ManageTestsView({ tests, reload }) {
     }
   };
 
+  const handleExportSubmissions = async () => {
+    try {
+      const res = await api.get(`/employer/tests/${testDetail?.id || selectedTest?.id}/submissions/export`, {
+        responseType: 'blob',
+      });
+      
+      let filename = `${(testDetail?.title || selectedTest?.title || 'test')}_submissions.csv`;
+      const disposition = res.headers['content-disposition'];
+      if (disposition && disposition.indexOf('attachment') !== -1) {
+        const filenameRegex = /filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/;
+        const matches = filenameRegex.exec(disposition);
+        if (matches != null && matches[1]) { 
+          filename = matches[1].replace(/['"]/g, '');
+        }
+      }
+      
+      const url = window.URL.createObjectURL(new Blob([res.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', filename);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    } catch (e) {
+      alert('Failed to export submissions: ' + (e.response?.data?.message || e.message));
+    }
+  };
+
   // ── TESTS TABLE ──────────────────────────────────────────
   if (panel === 'list') {
     return (
@@ -1615,9 +1643,46 @@ function ManageTestsView({ tests, reload }) {
                   <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                     <thead>
                       <tr style={{ borderBottom: '2px solid var(--glass-border)', textAlign: 'left' }}>
-                        {['Candidate','Score','Result','Submitted',''].map(h => (
-                          <th key={h} style={{ padding: '0.6rem 0.75rem', fontSize: '0.82rem', color: 'var(--text-muted)', fontWeight: 600 }}>{h}</th>
-                        ))}
+                        <th style={{ padding: '0.6rem 0.75rem', fontSize: '0.82rem', color: 'var(--text-muted)', fontWeight: 600 }}>Candidate</th>
+                        <th style={{ padding: '0.6rem 0.75rem', fontSize: '0.82rem', color: 'var(--text-muted)', fontWeight: 600 }}>Score</th>
+                        <th style={{ padding: '0.6rem 0.75rem', fontSize: '0.82rem', color: 'var(--text-muted)', fontWeight: 600 }}>Result</th>
+                        <th style={{ padding: '0.6rem 0.75rem', fontSize: '0.82rem', color: 'var(--text-muted)', fontWeight: 600 }}>Submitted</th>
+                        <th style={{ padding: '0.6rem 0.75rem', textAlign: 'right' }}>
+                          <button
+                            type="button"
+                            onClick={handleExportSubmissions}
+                            style={{
+                              background: 'rgba(99, 102, 241, 0.08)',
+                              border: '1px solid rgba(99, 102, 241, 0.2)',
+                              borderRadius: '6px',
+                              padding: '0.30rem 0.65rem',
+                              fontSize: '0.75rem',
+                              fontWeight: 600,
+                              color: '#6366f1',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.35rem',
+                              transition: 'all 0.15s ease',
+                              cursor: 'pointer'
+                            }}
+                            onMouseEnter={(e) => {
+                              e.currentTarget.style.background = 'rgba(99, 102, 241, 0.15)';
+                              e.currentTarget.style.borderColor = 'rgba(99, 102, 241, 0.35)';
+                            }}
+                            onMouseLeave={(e) => {
+                              e.currentTarget.style.background = 'rgba(99, 102, 241, 0.08)';
+                              e.currentTarget.style.borderColor = 'rgba(99, 102, 241, 0.2)';
+                            }}
+                            title="Export all submissions to CSV"
+                          >
+                            <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                              <polyline points="7 10 12 15 17 10"/>
+                              <line x1="12" y1="15" x2="12" y2="3"/>
+                            </svg>
+                            Export CSV
+                          </button>
+                        </th>
                       </tr>
                     </thead>
                     <tbody>
