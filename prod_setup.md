@@ -1,6 +1,6 @@
 # Production Deployment Guide: SeeVees
 
-This guide outlines the step-by-step process to deploy SeeVees in production using **Render** (unified Docker container hosting), **Supabase** (PostgreSQL database), **Upstash** (Redis cache), and **UptimeRobot** (Keep-Alive monitor).
+This guide outlines the step-by-step process to deploy SeeVees in production using **Render** (unified Docker container hosting), **Neon** (PostgreSQL database), **Upstash** (Redis cache), and **Windows Task Scheduler** (Keep-Alive monitor).
 
 ---
 
@@ -68,7 +68,7 @@ Render will host your unified Docker container. It automatically pulls your code
    - Under the **Environment Variables** section, add the following key-value pairs:
      * `ENVIRONMENT` = `production`
      * `SECRET_KEY` = `[Generate a secure 64-character random string]`
-     * `BASE_URL` = `https://seevees.name.ng`
+     * `BASE_URL` = `https://seevees.onrender.com`
      * `X_API_KEY` = `[Your API Key]`
      * `POSTGRES_USER` = `neondb_owner`
      * `POSTGRES_PASSWORD` = `[Your Neon Password]`
@@ -82,7 +82,7 @@ Render will host your unified Docker container. It automatically pulls your code
      * `SENDER_EMAIL` = `[Your Gmail Address]`
      * `SENDER_PASSWORD` = `[Your Gmail App Password]`
    - Click **Create Web Service**.
-5. **Add Your Custom Domain**:
+5. **Add Your Custom Domain- If custom domain**:
    - Once the service starts deploying, go to **Settings** > **Custom Domains** inside your Render service dashboard.
    - Add your custom domain: `seevees.name.ng` (and optionally `www.seevees.name.ng`).
    - Log into your DNS provider (where you registered `seevees.name.ng`) and configure the records Render instructs you to add (typically an `A` record pointing to Render's IP address and a `CNAME` for the `www` subdomain pointing to your Render hostname).
@@ -97,7 +97,7 @@ Because Render's free tier spins down your application after 15 minutes of inact
 
 1. Create a file named `keep_alive.vbs` in your project root folder with the following content:
    ```vbs
-   CreateObject("Wscript.Shell").Run "powershell.exe -NoProfile -Command Invoke-RestMethod -Uri https://seevees.name.ng/health -Method Get", 0, True
+   CreateObject("Wscript.Shell").Run "powershell.exe -NoProfile -Command Invoke-RestMethod -Uri https://seevees.onrender.com/health -Method Get", 0, True
    ```
 
 2. Open **PowerShell** and register the task to execute this script silently:
