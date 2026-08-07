@@ -2,7 +2,7 @@ from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sess
 from sqlalchemy.orm import DeclarativeBase
 from core.config import POSTGRES_URL, ENVIRONMENT
 
-args = {"ssl": "require", "statement_cache_size": 0} if ENVIRONMENT == "production" else {}
+args = {"ssl": "require"} if ENVIRONMENT == "production" else {}
 
 engine = create_async_engine(
     POSTGRES_URL,

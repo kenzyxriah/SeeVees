@@ -4,33 +4,26 @@ This guide outlines the step-by-step process to deploy SeeVees in production usi
 
 ---
 
-## Step 1: Set Up Supabase (PostgreSQL)
+## Step 1: Set Up Neon (PostgreSQL)
 
-Supabase provides a free PostgreSQL database. Follow these steps to set up your instance:
+Neon provides a serverless PostgreSQL database with a permanent free tier.
 
 1. **Sign Up**:
-   - Visit [supabase.com](https://supabase.com) and click **Sign Up** (signing in with your GitHub account is easiest).
+   - Visit [neon.tech](https://neon.tech) and click **Sign Up** 
 2. **Create a Project**:
-   - Click **New Project** and select or create an organization.
-   - Enter a project name (e.g., `SeeVees`).
-   - Generate a strong **Database Password** (make sure to save this somewhere safe!).
-   - Choose a region close to your target audience (e.g., US East or Europe West).
-   - Select the **Free Tier** plan and click **Create New Project**.
+   - Give your project a name (e.g., `SeeVees`).
+   - Select a PostgreSQL version (e.g., v16).
+   - Choose a region close to your target audience (e.g., `US East (Ohio)`).
+   - Click **Create Project**.
 3. **Get Connection Credentials**:
-   - Wait 1–2 minutes for the database to provision.
-   
-   > [!NOTE]
-   > These steps are specifically for retrieving the connection parameters required by your production app on **Render** and maybe some other platforms that run on IPv4-only network.
-   
-   - Click the green **Connect** button at the top of the Supabase dashboard.
-   - Click the **`ORM`** box in the top row.
-   - Look for the connection string labeled **`Connect to Postgres via the shared transaction-mode pooler (IPv4-only)`**.
-   - Copy the following details from that connection string:
-     * **Host**: The pooler host (e.g., `aws-0-[region].pooler.supabase.com`)
-     * **Port**: `6543` (do not use `5432` as Render's IPv4-only network will block it)
-     * **User**: The pooler username (looks like `postgres.[project-id]`)
-     * **Database Name**: `postgres`
-     * **Password**: The password you generated during project creation.
+   - After creation, you will see a connection string dialog.
+   - Select the **Connection string** dropdown and look for the parts of the URI:
+     * **Host**: `ep-young....us-east-x.aws.neon.tech` (or your specific host)
+     * **Database Name**: `neondb` (default database name)
+     * **Port**: `5432`
+     * **User**: `neondb_owner`
+     * **Password**: Your unique generated password string.
+
 
 ---
 
@@ -77,11 +70,11 @@ Render will host your unified Docker container. It automatically pulls your code
      * `SECRET_KEY` = `[Generate a secure 64-character random string]`
      * `BASE_URL` = `https://seevees.name.ng`
      * `X_API_KEY` = `[Your API Key]`
-     * `POSTGRES_USER` = `postgres.[Your Supabase Project ID]` (copied from pooler settings) or `postgres` if your not using pooler (port 5432)
-     * `POSTGRES_PASSWORD` = `[Your Supabase Password]`
-     * `POSTGRES_HOST` = `[Your Supabase Pooler Host]` (e.g. `aws-0-[region].pooler.supabase.com`) or your supabse database host if your not using pooler (eg. `db.z.....supabase.co`)
-     * `POSTGRES_PORT` = `6543` or `5432` if your not using pooler
-     * `POSTGRES_DB` = `postgres`
+     * `POSTGRES_USER` = `neondb_owner`
+     * `POSTGRES_PASSWORD` = `[Your Neon Password]`
+     * `POSTGRES_HOST` = `[Your Neon Host]`
+     * `POSTGRES_PORT` = `5432`
+     * `POSTGRES_DB` = `neondb`
      * `REDIS_HOST` = `[Your Upstash Endpoint Host]`
      * `REDIS_PORT` = `[Your Upstash Port]`
      * `REDIS_PASSWORD` = `[Your Upstash Password]`
