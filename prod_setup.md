@@ -18,12 +18,18 @@ Supabase provides a free PostgreSQL database. Follow these steps to set up your 
    - Select the **Free Tier** plan and click **Create New Project**.
 3. **Get Connection Credentials**:
    - Wait 1–2 minutes for the database to provision.
-   - Once ready, go to **Project Settings** (the gear icon on the left sidebar) > **Database**.
-   - Under the **Connection parameters** section, look for and copy the following values:
-     * **Host**: `db.z......supabase.co` (or your specific project host)
-     * **Database Name**: `postgres` (keep this as the default name)
-     * **Port**: `5432`
-     * **User**: `postgres`
+   
+   > [!NOTE]
+   > These steps are specifically for retrieving the connection parameters required by your production app on **Render** and maybe some other platforms that run on IPv4-only network.
+   
+   - Click the green **Connect** button at the top of the Supabase dashboard.
+   - Click the **`ORM`** box in the top row.
+   - Look for the connection string labeled **`Connect to Postgres via the shared transaction-mode pooler (IPv4-only)`**.
+   - Copy the following details from that connection string:
+     * **Host**: The pooler host (e.g., `aws-0-[region].pooler.supabase.com`)
+     * **Port**: `6543` (do not use `5432` as Render's IPv4-only network will block it)
+     * **User**: The pooler username (looks like `postgres.[project-id]`)
+     * **Database Name**: `postgres`
      * **Password**: The password you generated during project creation.
 
 ---
@@ -71,10 +77,10 @@ Render will host your unified Docker container. It automatically pulls your code
      * `SECRET_KEY` = `[Generate a secure 64-character random string]`
      * `BASE_URL` = `https://seevees.name.ng`
      * `X_API_KEY` = `[Your API Key]`
-     * `POSTGRES_USER` = `postgres`
+     * `POSTGRES_USER` = `postgres.[Your Supabase Project ID]` (copied from pooler settings) or `postgres` if your not using pooler (port 5432)
      * `POSTGRES_PASSWORD` = `[Your Supabase Password]`
-     * `POSTGRES_HOST` = `[Your Supabase Host]`
-     * `POSTGRES_PORT` = `5432`
+     * `POSTGRES_HOST` = `[Your Supabase Pooler Host]` (e.g. `aws-0-[region].pooler.supabase.com`) or your supabse database host if your not using pooler (eg. `db.z.....supabase.co`)
+     * `POSTGRES_PORT` = `6543` or `5432` if your not using pooler
      * `POSTGRES_DB` = `postgres`
      * `REDIS_HOST` = `[Your Upstash Endpoint Host]`
      * `REDIS_PORT` = `[Your Upstash Port]`
