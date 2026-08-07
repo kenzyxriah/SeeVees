@@ -1,5 +1,7 @@
 import secrets
 import uuid
+import io
+import asyncio
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 from fastapi import HTTPException, status
@@ -16,6 +18,9 @@ from models.question import Question
 from models.assignment import TestAssignment, AssignmentStatusEnum
 from models.submission import Submission
 from services.retrieve_service import get_test_by_id
+import pandas as pd
+from fastapi import BackgroundTasks
+from services.email_service import send_email
 
 
 
@@ -253,3 +258,147 @@ async def get_test_submissions(
         "total_count": paginated_res["total_count"],
         "items": summary_items
     }
+
+
+async def export_submissions_to_csv(
+    db: AsyncSession,
+    test_id: int,
+    employer_id: uuid.UUID,
+) -> tuple[str, str]:
+    """
+    Export all candidate submissions for a test owned by an employer to a CSV string.
+
+    Args:
+        db (AsyncSession): Database session.
+        test_id (int): Test ID.
+        employer_id (uuid.UUID): Employer User ID.
+
+    Returns:
+        tuple[str, str]: CSV content string and test title.
+    """
+    test = await get_test_by_id(db, test_id, employer_id)
+
+    stmt = (
+        select(Submission)
+        .join(Submission.assignment)
+        .where(TestAssignment.test_id == test_id)
+        .order_by(Submission.submitted_at.desc())
+    )
+    result = await db.execute(stmt)
+    submissions = result.scalars().all()
+
+    columns = ["Submission ID", "Assignment ID", "Candidate Email", "Score", "Passed", "Submitted At"]
+
+    data = [
+        {
+            col: (
+                str(sub.id) if col == "Submission ID" else
+                (str(sub.assignment_id) if sub.assignment_id else "") if col == "Assignment ID" else
+                sub.candidate_email if col == "Candidate Email" else
+                sub.score if col == "Score" else
+                sub.is_passed if col == "Passed" else
+                (sub.submitted_at.strftime("%d/%m/%Y, %H:%M:%S") if sub.submitted_at else "")
+            )
+            for col in columns
+        }
+        for sub in submissions
+    ]
+
+    df = pd.DataFrame(data, columns=columns)
+    return df.to_csv(index=False), test.title
+
+
+async def bulk_assign_candidates_from_csv(
+    db: AsyncSession,
+    test_id: int,
+    employer_id: uuid.UUID,
+    csv_content: bytes,
+    background_tasks: BackgroundTasks,
+    expires_in_hours: float = 48,
+) -> dict[str, Any]:
+    """
+    Bulk assign candidates to a test from an uploaded CSV file containing email addresses.
+
+    Args:
+        db (AsyncSession): Database session.
+        test_id (int): Test ID.
+        employer_id (uuid.UUID): Employer User ID.
+        csv_content (bytes): Uploaded CSV file content bytes.
+        background_tasks (BackgroundTasks): FastAPI BackgroundTasks to schedule email invites.
+        expires_in_hours (float, optional): Expiration hours. Defaults to 48.
+
+    Returns:
+        dict[str, Any]: Summary dictionary containing total_uploaded and successfully_assigned.
+    """
+    test = await get_test_by_id(db, test_id, employer_id)
+    df = pd.read_csv(io.BytesIO(csv_content))
+
+
+    columns_map = {col.lower().strip(): col for col in df.columns}
+    if "email" not in columns_map:
+        raise HTTPException(status_code=400, detail="CSV must contain an 'email' column")
+
+    email_col = columns_map["email"]
+    
+    emails_series = df[email_col].dropna().astype(str).str.strip()
+    unique_emails = list(set(emails_series.tolist()))
+    unique_emails = [email for email in unique_emails if email]
+
+    redis_keys = [f"active_assignment:{test_id}:{email}" for email in unique_emails]
+    active_tokens = []
+    if redis_keys:
+        active_tokens = await shared.redis_client.mget(redis_keys)
+    else:
+        active_tokens = [None] * len(unique_emails)
+
+    total_uploaded = len(unique_emails)
+    expires_at = datetime.now(timezone.utc) + timedelta(hours=expires_in_hours)
+
+    async def process_candidate(candidate_email: str, active_token: Optional[str]) -> bool:
+        if active_token:
+            return False
+
+        token = secrets.token_urlsafe(32)
+        
+        assignment = TestAssignment(
+            test_id=test.id,
+            candidate_email=candidate_email,
+            unique_token=token,
+            status=AssignmentStatusEnum.PENDING,
+            expires_at=expires_at,
+        )
+
+        db.add(assignment)
+
+        if shared.redis_client:
+            redis_key = f"active_assignment:{test_id}:{candidate_email}"
+            ttl = max(1, int(expires_in_hours * 3600))
+            await shared.redis_client.setex(redis_key, ttl, token)
+
+        access_link = f"{BASE_URL}/assessment/take?token={token}"
+        background_tasks.add_task(
+            send_email,
+            candidate_email=candidate_email,
+            test_title=test.title,
+            access_link=access_link,
+            expires_at=expires_at
+        )
+        return True
+
+    tasks = [
+        process_candidate(email, active_token)
+        for email, active_token in zip(unique_emails, active_tokens)
+    ]
+    
+    results = await asyncio.gather(*tasks)
+    successfully_assigned = sum(1 for r in results if r)
+
+    if successfully_assigned > 0:
+        await db.flush()
+        logger.info(f"Bulk assigned {successfully_assigned} candidates to test: {test.title}")
+
+    return {
+        "total_uploaded": total_uploaded,
+        "successfully_assigned": successfully_assigned,
+    }
+

@@ -1,8 +1,9 @@
 import uuid
-from fastapi import APIRouter, Depends, Query, status, BackgroundTasks, HTTPException
+from fastapi import APIRouter, Depends, Query, status, BackgroundTasks, HTTPException, Response, UploadFile, File
 from sqlalchemy.ext.asyncio import AsyncSession
 from pydantic import BaseModel, Field, field_validator
 from typing import Literal
+from datetime import datetime
 
 from common.api_response import generate_response, generate_error_response
 from common.logger import logger
@@ -15,6 +16,8 @@ from services.employer_service import (
     delete_test,
     get_test_submissions,
     update_test_questions,
+    export_submissions_to_csv,
+    bulk_assign_candidates_from_csv,
 )
 from services.email_service import send_email
 from core.config import BASE_URL
@@ -143,19 +146,14 @@ async def assign_test(
             },
             message="Test assigned successfully"
         )
-    except HTTPException as e:
-        logger.exception(f"Cannot assign test {request.test_id} to candidate {request.candidate_email}.")
-        return generate_error_response(
-            exception_error=e.detail,
-            status_code=e.status_code,
-            message=e.detail
-        )
     except Exception as e:
-        logger.exception(f"An unexpected error occurred assigning test {request.test_id}.\n")
+        status_code = getattr(e, "status_code", 500)
+        detail = getattr(e, "detail", str(e))
+        logger.exception(f"Cannot assign test {request.test_id} to candidate {request.candidate_email}: {detail}")
         return generate_error_response(
-            exception_error=str(e),
-            status_code=500,
-            message="Could not assign test due to a server error"
+            exception_error=detail,
+            status_code=status_code,
+            message=detail
         )
 
 
@@ -198,19 +196,14 @@ async def fetch_test_for_employer(
     try:
         test = await get_test_by_id(db=db, test_id=test_id, user_id=current_user.user_id)
         return generate_response(entity=test, message="Test retrieved successfully")
-    except HTTPException as e:
-        logger.exception(f"Cannot retrieve test {test_id} for employer {current_user.user_id}")
-        return generate_error_response(
-            exception_error=e.detail,
-            status_code=e.status_code,
-            message=e.detail
-        )
     except Exception as e:
-        logger.exception(f"An unexpected error occurred retrieving test {test_id}")
+        status_code = getattr(e, "status_code", 500)
+        detail = getattr(e, "detail", str(e))
+        logger.exception(f"Cannot retrieve test {test_id} for employer {current_user.user_id}: {detail}")
         return generate_error_response(
-            exception_error=str(e),
-            status_code=500,
-            message="Could not retrieve test due to a server error"
+            exception_error=detail,
+            status_code=status_code,
+            message=detail
         )
 
 
@@ -234,19 +227,14 @@ async def fetch_test_submissions_for_employer(
             limit=limit,
         )
         return generate_response(entity=submissions, message="Test submissions retrieved successfully")
-    except HTTPException as e:
-        logger.exception(f"Cannot retrieve submissions for test {test_id} for employer {current_user.user_id}")
-        return generate_error_response(
-            exception_error=e.detail,
-            status_code=e.status_code,
-            message=e.detail
-        )
     except Exception as e:
-        logger.exception(f"An unexpected error occurred retrieving submissions for test {test_id}.\n")
+        status_code = getattr(e, "status_code", 500)
+        detail = getattr(e, "detail", str(e))
+        logger.exception(f"Cannot retrieve submissions for test {test_id} for employer {current_user.user_id}: {detail}")
         return generate_error_response(
-            exception_error=str(e),
-            status_code=500,
-            message="Could not retrieve test submissions due to a server error"
+            exception_error=detail,
+            status_code=status_code,
+            message=detail
         )
 
 
@@ -266,19 +254,14 @@ async def fetch_submission_for_employer(
             user_id=current_user.user_id
         )
         return generate_response(entity=submission, message="Submission retrieved successfully")
-    except HTTPException as e:
-        logger.exception(f"Cannot retrieve submission {submission_id} for employer {current_user.user_id}")
-        return generate_error_response(
-            exception_error=e.detail,
-            status_code=e.status_code,
-            message=e.detail
-        )
     except Exception as e:
-        logger.exception(f"An unexpected error occurred retrieving submission {submission_id}.\n")
+        status_code = getattr(e, "status_code", 500)
+        detail = getattr(e, "detail", str(e))
+        logger.exception(f"Cannot retrieve submission {submission_id} for employer {current_user.user_id}: {detail}")
         return generate_error_response(
-            exception_error=str(e),
-            status_code=500,
-            message="Could not retrieve submission due to a server error"
+            exception_error=detail,
+            status_code=status_code,
+            message=detail
         )
 
 
@@ -304,19 +287,14 @@ async def update_employer_test_questions(
             entity={"test_id": test_id, "count": len(questions)},
             message="Test questions updated successfully"
         )
-    except HTTPException as e:
-        logger.exception(f"Cannot update questions for test {test_id} for employer {current_user.user_id}")
-        return generate_error_response(
-            exception_error=e.detail,
-            status_code=e.status_code,
-            message=e.detail
-        )
     except Exception as e:
-        logger.exception(f"An unexpected error occurred updating questions for test {test_id}.\n")
+        status_code = getattr(e, "status_code", 500)
+        detail = getattr(e, "detail", str(e))
+        logger.exception(f"Cannot update questions for test {test_id} for employer {current_user.user_id}: {detail}")
         return generate_error_response(
-            exception_error=str(e),
-            status_code=500,
-            message="Could not update questions due to a server error"
+            exception_error=detail,
+            status_code=status_code,
+            message=detail
         )
 
 
@@ -333,17 +311,96 @@ async def delete_employer_test(
         await delete_test(db=db, test_id=test_id, employer_id=current_user.user_id)
         return generate_response(entity=None, message=f"Test {test_id} deleted successfully")
 
-    except HTTPException as e:
-        logger.exception(f"Cannot delete test {test_id} for employer {current_user.user_id}")
+    except Exception as e:
+        status_code = getattr(e, "status_code", 500)
+        detail = getattr(e, "detail", str(e))
+        logger.exception(f"Cannot delete test {test_id} for employer {current_user.user_id}: {detail}")
         return generate_error_response(
-            exception_error=e.detail,
-            status_code=e.status_code,
-            message=e.detail
+            exception_error=detail,
+            status_code=status_code,
+            message=detail
+        )
+
+
+@router.get("/tests/{test_id}/submissions/export")
+async def export_submissions(
+    test_id: int,
+    current_user: User = Depends(require_role(["EMPLOYER"])),
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Export all submissions for a test owned by the employer as a downloadable CSV file.
+    """
+    try:
+        csv_data, test_title = await export_submissions_to_csv(
+            db=db,
+            test_id=test_id,
+            employer_id=current_user.user_id
+        )
+        
+        
+        timestamp = datetime.now().strftime("%d/%m/%Y, %H:%M:%S")
+        filename = f"{test_title} submissions: {timestamp}.csv"
+
+        return Response(
+            content=csv_data,
+            media_type="text/csv",
+            headers={
+                "Content-Disposition": f"attachment; filename={filename}",
+                "Access-Control-Expose-Headers": "Content-Disposition"
+            }
         )
     except Exception as e:
-        logger.exception(f"An unexpected error occurred deleting test {test_id}.\n")
+        status_code = getattr(e, "status_code", 500)
+        detail = getattr(e, "detail", str(e))
+        logger.exception(f"Failed to export submissions for test {test_id}: {detail}")
         return generate_error_response(
-            exception_error=str(e),
-            status_code=500,
-            message="Could not delete test due to a server error"
+            exception_error=detail,
+            status_code=status_code,
+            message=detail
         )
+
+
+@router.post("/tests/{test_id}/assign/bulk")
+async def bulk_assign_candidates(
+    test_id: int,
+    background_tasks: BackgroundTasks,
+    file: UploadFile = File(...),
+    current_user: User = Depends(require_role(["EMPLOYER"])),
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Bulk assign candidate emails to a test from an uploaded CSV file (up to 2MB).
+    """
+    # 1. Enforce 2MB size limit securely
+    max_size = 2 * 1024 * 1024 # 2MB in bytes
+    contents = await file.read(max_size + 1)
+    if len(contents) > max_size:
+        return generate_error_response(
+            exception_error="File exceeds 2MB limit",
+            status_code=400,
+            message="File size exceeds the maximum allowed limit of 2MB"
+        )
+
+    try:
+        summary = await bulk_assign_candidates_from_csv(
+            db=db,
+            test_id=test_id,
+            employer_id=current_user.user_id,
+            csv_content=contents,
+            background_tasks=background_tasks
+        )
+        return generate_response(
+            entity=summary,
+            message="Bulk assignment completed successfully"
+        )
+    except Exception as e:
+        status_code = getattr(e, "status_code", 500)
+        detail = getattr(e, "detail", str(e))
+        logger.exception(f"Failed to bulk assign candidates for test {test_id}: {detail}")
+        return generate_error_response(
+            exception_error=detail,
+            status_code=status_code,
+            message=detail
+        )
+
