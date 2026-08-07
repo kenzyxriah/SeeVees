@@ -39,18 +39,14 @@ async def view_profile(
             entity=profile_data,
             message="User profile retrieved successfully"
         )
-    except HTTPException as e:
-        return generate_error_response(
-            exception_error=e.detail,
-            status_code=e.status_code,
-            message=e.detail
-        )
     except Exception as e:
-        logger.exception("An unexpected error occurred while fetching user profile.\n")
+        status_code = getattr(e, "status_code", 500)
+        detail = getattr(e, "detail", str(e))
+        logger.exception(f"An unexpected error occurred while fetching user profile: {detail}")
         return generate_error_response(
-            exception_error=str(e),
-            status_code=500,
-            message="Could not retrieve profile due to a server error"
+            exception_error=detail,
+            status_code=status_code,
+            message=detail
         )
 
 
@@ -78,16 +74,12 @@ async def patch_profile(
             entity=profile_data,
             message="User profile updated successfully"
         )
-    except HTTPException as e:
-        return generate_error_response(
-            exception_error=e.detail,
-            status_code=e.status_code,
-            message=e.detail
-        )
     except Exception as e:
-        logger.exception("An unexpected error occurred while updating user profile.\n")
+        status_code = getattr(e, "status_code", 500)
+        detail = getattr(e, "detail", str(e))
+        logger.exception(f"An unexpected error occurred while updating user profile: {detail}")
         return generate_error_response(
-            exception_error=str(e),
-            status_code=500,
-            message="Could not update profile due to a server error"
+            exception_error=detail,
+            status_code=status_code,
+            message=detail
         )

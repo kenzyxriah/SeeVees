@@ -74,11 +74,13 @@ async def promote_to_admin(
         await db.commit()
         return generate_response(entity=profile, message="User successfully promoted to ADMIN")
     except Exception as e:
-        logger.exception("An unexpected error occurred during user promotion.\n")
+        status_code = getattr(e, "status_code", 500)
+        detail = getattr(e, "detail", str(e))
+        logger.exception(f"An unexpected error occurred during user promotion: {detail}")
         return generate_error_response(
-            exception_error=str(e),
-            status_code=getattr(e, "status_code", 500),
-            message=getattr(e, "detail", "Could not promote user due to a server error")
+            exception_error=detail,
+            status_code=status_code,
+            message=detail
         )
 
 

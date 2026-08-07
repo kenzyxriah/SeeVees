@@ -30,10 +30,16 @@ api.interceptors.response.use(
   (response) => response,
   async (error) => {
     const originalRequest = error.config;
-    if (error.response?.status === 401 && !originalRequest._retry) {
+    if (
+      error.response?.status === 401 &&
+      !originalRequest._retry &&
+      !originalRequest.url.includes('/auth/login') &&
+      !originalRequest.url.includes('/auth/register')
+    ) {
       originalRequest._retry = true;
       try {
         const refreshResponse = await axios.post('/api/v1/auth/refresh', {}, { withCredentials: true });
+
         if (refreshResponse.status === 200) {
           const newToken = refreshResponse.data.entity.access_token;
           tokenStore.setToken(newToken);

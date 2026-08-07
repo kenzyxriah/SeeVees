@@ -55,19 +55,14 @@ async def fetch_instructions(
     try:
         data = await get_assessment_instructions(db=db, token=request.token)
         return generate_response(entity=data, message="Instructions retrieved successfully")
-    except HTTPException as e:
-        logger.exception(f"Failed to retrieve instructions for {request.token}")
-        return generate_error_response(
-            exception_error=e.detail,
-            status_code=e.status_code,
-            message=e.detail
-        )
     except Exception as e:
-        logger.exception("An unexpected error occurred retrieving instructions.\n")
+        status_code = getattr(e, "status_code", 500)
+        detail = getattr(e, "detail", str(e))
+        logger.exception(f"Failed to retrieve instructions for {request.token}: {detail}")
         return generate_error_response(
-            exception_error=str(e),
-            status_code=500,
-            message="Could not retrieve instructions due to a server error"
+            exception_error=detail,
+            status_code=status_code,
+            message=detail
         )
 
 
@@ -82,24 +77,18 @@ async def take_assessment(
     try:
         test_data = await get_assigned_test_by_token(db=db, token=request.token)
         return generate_response(entity=test_data, message="Assessment retrieved successfully")
-    except HTTPException as e:
-        logger.exception(f"Failed to retrieve assessment for {request.token}")
-        return generate_error_response(
-            exception_error=e.detail,
-            status_code=e.status_code,
-            message=e.detail
-        )
     except Exception as e:
-        logger.exception("An unexpected error occurred retrieving assessment.\n")
+        status_code = getattr(e, "status_code", 500)
+        detail = getattr(e, "detail", str(e))
+        logger.exception(f"Failed to retrieve assessment for {request.token}: {detail}")
         return generate_error_response(
-            exception_error=str(e),
-            status_code=500,
-            message="Could not retrieve assessment due to a server error"
+            exception_error=detail,
+            status_code=status_code,
+            message=detail
         )
 
 
 @router.post("/save-draft")
-@limiter.limit("1/10 seconds")
 async def save_draft(
     request: Request,
     payload: SaveDraftRequest,
@@ -111,19 +100,14 @@ async def save_draft(
     try:
         await save_assessment_draft(token=payload.token, answers=payload.answers)
         return generate_response(entity=None, message="Draft saved successfully")
-    except HTTPException as e:
-        logger.exception(f"Failed to save draft for {payload.token}")
-        return generate_error_response(
-            exception_error=e.detail,
-            status_code=e.status_code,
-            message=e.detail
-        )
     except Exception as e:
-        logger.exception("An unexpected error occurred saving draft.\n")
+        status_code = getattr(e, "status_code", 500)
+        detail = getattr(e, "detail", str(e))
+        logger.exception(f"Failed to save draft for {payload.token}: {detail}")
         return generate_error_response(
-            exception_error=str(e),
-            status_code=500,
-            message="Could not save draft due to a server error"
+            exception_error=detail,
+            status_code=status_code,
+            message=detail
         )
 
 
@@ -160,19 +144,14 @@ async def submit_assessment(
             },
             message="Assessment submitted successfully"
         )
-    except HTTPException as e:
-        logger.exception(f"Failed to submit assessment for {request.token}")
-        return generate_error_response(
-            exception_error=e.detail,
-            status_code=e.status_code,
-            message=e.detail
-        )
     except Exception as e:
-        logger.exception("An unexpected error occurred submitting assessment.\n")
+        status_code = getattr(e, "status_code", 500)
+        detail = getattr(e, "detail", str(e))
+        logger.exception(f"Failed to submit assessment for {request.token}: {detail}")
         return generate_error_response(
-            exception_error=str(e),
-            status_code=500,
-            message="Could not submit assessment due to a server error"
+            exception_error=detail,
+            status_code=status_code,
+            message=detail
         )
 
 
@@ -187,17 +166,12 @@ async def get_assessment_result(
     try:
         submission = await get_candidate_submission_result(db=db, submission_id=submission_id)
         return generate_response(entity=submission, message="Submission result retrieved successfully")
-    except HTTPException as e:
-        logger.exception(f"Failed to retrieve submission result for {submission_id}")
-        return generate_error_response(
-            exception_error=e.detail,
-            status_code=e.status_code,
-            message=e.detail
-        )
     except Exception as e:
-        logger.exception(f"An unexpected error occurred retrieving result {submission_id}.\n")
+        status_code = getattr(e, "status_code", 500)
+        detail = getattr(e, "detail", str(e))
+        logger.exception(f"Failed to retrieve submission result for {submission_id}: {detail}")
         return generate_error_response(
-            exception_error=str(e),
-            status_code=500,
-            message="Could not retrieve result due to a server error"
+            exception_error=detail,
+            status_code=status_code,
+            message=detail
         )

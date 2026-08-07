@@ -77,18 +77,14 @@ async def register(request: Request, payload: RegisterRequest, db: AsyncSession 
             **COOKIE_SETTINGS
         )
         return response
-    except HTTPException as e:
-        return generate_error_response(
-            exception_error=e.detail,
-            status_code=e.status_code,
-            message=e.detail
-        )
     except Exception as e:
-        logger.exception("An unexpected error occurred during user registration.\n")
+        status_code = getattr(e, "status_code", 500)
+        detail = getattr(e, "detail", str(e))
+        logger.exception(f"An unexpected error occurred during user registration: {detail}")
         return generate_error_response(
-            exception_error=str(e),
-            status_code=500,
-            message="Could not complete registration due to a server error"
+            exception_error=detail,
+            status_code=status_code,
+            message=detail
         )
 
 
@@ -119,18 +115,14 @@ async def login(request: LoginRequest, db: AsyncSession = Depends(get_db)):
             **COOKIE_SETTINGS
         )
         return response
-    except HTTPException as e:
-        return generate_error_response(
-            exception_error=e.detail,
-            status_code=e.status_code,
-            message=e.detail
-        )
     except Exception as e:
-        logger.exception("An unexpected error occurred during user authentication.\n")
+        status_code = getattr(e, "status_code", 500)
+        detail = getattr(e, "detail", str(e))
+        logger.exception(f"An unexpected error occurred during user authentication: {detail}")
         return generate_error_response(
-            exception_error=str(e),
-            status_code=500,
-            message="Could not complete login due to a server error"
+            exception_error=detail,
+            status_code=status_code,
+            message=detail
         )
 
 
