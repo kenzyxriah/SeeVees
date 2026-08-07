@@ -1,10 +1,19 @@
 import warnings
 import uvicorn
 import secrets
+import socket
 from fastapi import FastAPI, Depends, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.openapi.utils import get_openapi
+
+# Force IPv4 resolution globally for all socket connections to bypass Docker IPv6 routing blocks
+orig_getaddrinfo = socket.getaddrinfo
+def getaddrinfo_ipv4_only(*args, **kwargs):
+    responses = orig_getaddrinfo(*args, **kwargs)
+    return [r for r in responses if r[0] == socket.AF_INET]
+socket.getaddrinfo = getaddrinfo_ipv4_only
+
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 
 

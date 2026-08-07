@@ -90,19 +90,25 @@ Render will host your unified Docker container. It automatically pulls your code
 
 ---
 
-## Step 4: Configure Windows Keep-Alive Task
+## Step 4: Configure Silent Windows Keep-Alive Task
 
-Because Render's free tier spins down your application after 15 minutes of inactivity, you can configure your local Windows PC to automatically ping it every 12 minutes to keep it running while your computer is on.
+Because Render's free tier spins down your application after 15 minutes of inactivity, you can configure your local Windows PC to automatically ping it every 12 minutes to keep it running while your computer is on, without any command windows flashing.
 
-To set this up, open **PowerShell** and run the following command to register the task:
+### Setup Instructions:
 
-```powershell
-schtasks /create /tn "SeeVeesKeepAlive" /tr "powershell.exe -WindowStyle Hidden -Command Invoke-RestMethod -Uri https://seevees.name.ng/health -Method Get" /sc minute /mo 12 /f
-```
+1. Create a file named `keep_alive.vbs` in your project root folder with the following content:
+   ```vbs
+   CreateObject("Wscript.Shell").Run "powershell.exe -NoProfile -Command Invoke-RestMethod -Uri https://seevees.name.ng/health -Method Get", 0, True
+   ```
+
+2. Open **PowerShell** and register the task to execute this script silently:
+   ```powershell
+   schtasks /create /tn "SeeVeesKeepAlive" /tr "wscript.exe C:\path\to\your\project\keep_alive.vbs" /sc minute /mo 12 /f
+   ```
 
 ### What this does:
-1. Registers a new scheduled task named `SeeVeesKeepAlive`.
-2. Runs a background, hidden PowerShell command every 12 minutes (`/mo 12`).
-3. Sends a lightweight `GET` request to your live health check endpoint (`/health`) to keep the Render container active.
-4. Overwrites any previous monitors with the `/f` flag.
+1. Registers a new scheduled task named `SeeVeesKeepAlive` repeating every 12 minutes (`/mo 12`).
+2. Runs the lightweight VBScript script silently using `wscript.exe` with window mode `0` (totally hidden).
+3. Executes the background PowerShell request without ever displaying a command console window.
+
 
