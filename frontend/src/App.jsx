@@ -78,11 +78,12 @@ export default function App() {
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
 
-  // Once auth finishes loading, if there's a candidate token or it's a results view: logout any existing user
+  // Once auth finishes loading, if there's a candidate token, results view, or share view: logout any existing user
   useEffect(() => {
     if (loading) return; // wait until auth check is done
     const isResultsView = window.location.pathname.includes('/assessment/result/');
-    if (pendingToken || isResultsView) {
+    const isShareView = window.location.hash.startsWith('#/test/share/');
+    if (pendingToken || isResultsView || isShareView) {
       if (user) {
         logout(); // kick out any logged-in employer/admin
       }

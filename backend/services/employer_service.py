@@ -530,11 +530,11 @@ async def verify_share_link(
     password: Optional[str],
     expires_at_str: str,
     signature: str,
-    pwd_hash: Optional[str]
+    pwd_hash: Optional[str],
+    background_tasks: BackgroundTasks
 ) -> dict[str, Any]:
     """
     Validate a signed shareable link, verify password, and assign the candidate.
-    Does NOT schedule background tasks.
 
     Args:
         db (AsyncSession): Database session.
@@ -610,6 +610,15 @@ async def verify_share_link(
     db.add(new_assignment)
     await db.flush()
     logger.info(f"Assigned candidate {email} to test {test_id} via shareable link")
+
+    access_link = f"{BASE_URL}/#/assessment/take?token={unique_token}"
+    background_tasks.add_task(
+        send_email,
+        candidate_email=email,
+        test_title=test.title,
+        access_link=access_link,
+        expires_at=expires_at
+    )
 
     return {
         "already_assigned": False,
