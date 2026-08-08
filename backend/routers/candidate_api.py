@@ -1,4 +1,5 @@
 import uuid
+from typing import Optional
 from fastapi import APIRouter, Depends, BackgroundTasks, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 from pydantic import BaseModel, Field
@@ -15,8 +16,9 @@ from services.candidate_service import (
     submit_test_answers,
     get_candidate_submission_result,
 )
-from services.email_service import send_submission_result_email
-
+from services.employer_service import verify_share_link
+from services.email_service import send_email
+from core.config import BASE_URL
 
 router = APIRouter(prefix="/api/v1/assessment", tags=["Assessment"])
 
@@ -43,6 +45,17 @@ class AssessmentRequest(BaseModel):
     class Config:
         extra = "forbid"
 
+class ClaimShareLinkRequest(BaseModel):
+    test_id: int
+    email: str
+    password: Optional[str] = None
+    expires_at: str
+    signature: str
+    pwd_hash: Optional[str] = None
+
+    class Config:
+        extra = "forbid"
+
 
 @router.post("/instructions")
 async def fetch_instructions(
@@ -59,6 +72,40 @@ async def fetch_instructions(
         status_code = getattr(e, "status_code", 500)
         detail = getattr(e, "detail", str(e))
         logger.exception(f"Failed to retrieve instructions for {request.token}: {detail}")
+        return generate_error_response(
+            exception_error=detail,
+            status_code=status_code,
+            message=detail
+        )
+
+@router.post("/claim")
+async def claim_share_link(
+    payload: ClaimShareLinkRequest,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Validate a signed shareable test link, verify optional password, and register candidate.
+    """
+    try:
+        registration_result = await verify_share_link(
+            db=db,
+            test_id=payload.test_id,
+            email=payload.email,
+            password=payload.password,
+            expires_at_str=payload.expires_at,
+            signature=payload.signature,
+            pwd_hash=payload.pwd_hash,
+            background_tasks=background_tasks
+        )
+        return generate_response(
+            entity=registration_result,
+            message="Share link claimed successfully"
+        )
+    except Exception as e:
+        status_code = getattr(e, "status_code", 500)
+        detail = getattr(e, "detail", str(e))
+        logger.exception(f"Failed to claim share link for test {payload.test_id}: {detail}")
         return generate_error_response(
             exception_error=detail,
             status_code=status_code,
@@ -175,3 +222,62 @@ async def get_assessment_result(
             status_code=status_code,
             message=detail
         )
+
+
+class ClaimShareLinkRequest(BaseModel):
+    test_id: int
+    email: str
+    password: Optional[str] = None
+    expires_at: str
+    signature: str
+    pwd_hash: Optional[str] = None
+
+    class Config:
+        extra = "forbid"
+
+
+@router.post("/claim")
+async def claim_share_link(
+    payload: ClaimShareLinkRequest,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Validate a signed shareable test link, verify optional password, and register candidate.
+    """
+    try:
+        registration_result = await verify_share_link(
+            db=db,
+            test_id=payload.test_id,
+            email=payload.email,
+            password=payload.password,
+            expires_at_str=payload.expires_at,
+            signature=payload.signature,
+            pwd_hash=payload.pwd_hash
+        )
+        
+        # Queue invitation email in background if it's a new assignment
+        if not registration_result["already_assigned"]:
+            access_link = f"{BASE_URL}/#/assessment/take?token={registration_result['token']}"
+            background_tasks.add_task(
+                send_email,
+                candidate_email=payload.email,
+                test_title=registration_result["test_title"],
+                access_link=access_link,
+                expires_at=registration_result["expires_at"]
+            )
+            
+        return generate_response(
+            entity=registration_result,
+            message="Share link claimed successfully"
+        )
+    except Exception as e:
+        status_code = getattr(e, "status_code", 500)
+        detail = getattr(e, "detail", str(e))
+        logger.exception(f"Failed to claim share link for test {payload.test_id}: {detail}")
+        return generate_error_response(
+            exception_error=detail,
+            status_code=status_code,
+            message=detail
+        )
+

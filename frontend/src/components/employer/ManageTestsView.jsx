@@ -34,6 +34,56 @@ export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreT
   const [hasMoreSubmissions, setHasMoreSubmissions] = useState(true);
   const [loadingMoreSubmissions, setLoadingMoreSubmissions] = useState(false);
 
+  const [shareModal, setShareModal] = useState({
+    isOpen: false,
+    testId: null,
+    expiresAt: '',
+    password: '',
+    generatedLink: ''
+  });
+
+  const getTomorrowString = () => {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+    return d.toISOString().slice(0, 16);
+  };
+
+  const handleOpenShareModal = (testId) => {
+    setShareModal({
+      isOpen: true,
+      testId,
+      expiresAt: getTomorrowString(),
+      password: '',
+      generatedLink: ''
+    });
+  };
+
+  const handleGenerateShareLink = async (e) => {
+    e.preventDefault();
+    try {
+      const res = await api.post(`/employer/tests/share-link`, {
+        test_id: shareModal.testId,
+        expires_at: new Date(shareModal.expiresAt).toISOString(),
+        password: shareModal.password || null
+      });
+      if (res.data.succeeded) {
+        const { expires_at, password_required, pwd_hash, signature } = res.data.entity;
+        const link = `${window.location.origin}/#/test/share/${shareModal.testId}?expires_at=${encodeURIComponent(expires_at)}&password_required=${password_required}&sig=${signature}${pwd_hash ? `&pwd_hash=${encodeURIComponent(pwd_hash)}` : ''}`;
+        setShareModal(prev => ({
+          ...prev,
+          generatedLink: link
+        }));
+      }
+    } catch (err) {
+      setInfoModal({
+        isOpen: true,
+        title: 'Error',
+        message: 'Failed to generate share link: ' + (err.response?.data?.message || err.message)
+      });
+    }
+  };
+
   const handleEmailChange = (e) => {
     const val = e.target.value;
     setCandidateEmail(val);
@@ -467,6 +517,17 @@ export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreT
                         <button 
                           className="btn-secondary" 
                           style={{ padding: '0.45rem', borderRadius: '6px', color: 'var(--text-main)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }} 
+                          title="Generate Shareable Link"
+                          onClick={() => handleOpenShareModal(test.id)}
+                        >
+                          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+                            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+                          </svg>
+                        </button>
+                        <button 
+                          className="btn-secondary" 
+                          style={{ padding: '0.45rem', borderRadius: '6px', color: 'var(--text-main)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }} 
                           title="Duplicate Test"
                           onClick={() => handleDuplicateTest(test.id)}
                         >
@@ -503,6 +564,85 @@ export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreT
           </div>
         )}
         </div>
+        {shareModal.isOpen && (
+          <div style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            background: 'rgba(0, 0, 0, 0.4)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 9999
+          }}>
+            <form onSubmit={handleGenerateShareLink} className="glass-card" style={{ width: '100%', maxWidth: '480px', display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+              <h3 style={{ margin: 0 }}>Generate Shareable Link</h3>
+              
+              {!shareModal.generatedLink ? (
+                <>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                    <label style={{ fontSize: '0.9rem', fontWeight: 600 }}>Link Expiry Date & Time</label>
+                    <input 
+                      type="datetime-local" 
+                      className="input-field" 
+                      required 
+                      value={shareModal.expiresAt} 
+                      onChange={e => setShareModal(prev => ({ ...prev, expiresAt: e.target.value }))}
+                    />
+                  </div>
+                  
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                    <label style={{ fontSize: '0.9rem', fontWeight: 600 }}>Access Password (Optional)</label>
+                    <input 
+                      type="password" 
+                      className="input-field" 
+                      placeholder="Leave blank for no password" 
+                      value={shareModal.password} 
+                      onChange={e => setShareModal(prev => ({ ...prev, password: e.target.value }))}
+                    />
+                  </div>
+
+                  <div style={{ display: 'flex', gap: '0.75rem', marginTop: '0.5rem' }}>
+                    <button type="submit" className="btn-primary" style={{ flex: 1 }}>Generate Link</button>
+                    <button type="button" className="btn-secondary" onClick={() => setShareModal(prev => ({ ...prev, isOpen: false }))}>Cancel</button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p style={{ fontSize: '0.9rem', color: 'var(--text-muted)', margin: 0 }}>
+                    Copy the link below and share it with candidates. They can use this link to self-register.
+                  </p>
+                  
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                    <input 
+                      type="text" 
+                      className="input-field" 
+                      readOnly 
+                      value={shareModal.generatedLink} 
+                      onClick={e => e.target.select()} 
+                      style={{ fontSize: '0.85rem' }}
+                    />
+                  </div>
+
+                  <button 
+                    type="button" 
+                    className="btn-primary" 
+                    onClick={() => {
+                      navigator.clipboard.writeText(shareModal.generatedLink);
+                      setInfoModal({ isOpen: true, title: 'Copied', message: 'Shareable link copied to clipboard!' });
+                      setShareModal(prev => ({ ...prev, isOpen: false }));
+                    }}
+                  >
+                    Copy Link & Close
+                  </button>
+                </>
+              )}
+            </form>
+          </div>
+        )}
       </>
     );
   }

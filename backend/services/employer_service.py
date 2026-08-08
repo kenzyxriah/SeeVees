@@ -2,6 +2,7 @@ import secrets
 import uuid
 import io
 import asyncio
+import hmac
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional, Literal
 from fastapi import HTTPException, status
@@ -10,9 +11,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from common.logger import logger
+from common.crypto import Crypto
 from common import shared
 from core.config import BASE_URL
-from services.utils import paginate_query
+from services.utils import paginate_query, compute_signature
 from models.test import Test
 from models.question import Question
 from models.assignment import TestAssignment, AssignmentStatusEnum
@@ -495,4 +497,125 @@ async def update_test_metadata(
     await db.refresh(test)
     logger.info(f"Updated metadata for Test ID {test_id}: title='{title}'")
     return test
+
+
+def create_share_link(test_id: int, expires_at: datetime, password: Optional[str]) -> dict[str, Any]:
+    """
+    Generate a signed shareable test registration configuration.
+
+    Args:
+        test_id (int): ID of the test.
+        expires_at (datetime): Expiration date and time of the link.
+        password (Optional[str]): Optional password to protect the link.
+
+    Returns:
+        dict[str, Any]: Share link configuration dictionary.
+    """
+    pwd_hash = Crypto.hash_password(password) if password else ""
+    expires_at_str = expires_at.isoformat()
+    signature = compute_signature(test_id, expires_at_str, pwd_hash)
+
+    return {
+        "expires_at": expires_at_str,
+        "password_required": bool(password),
+        "pwd_hash": pwd_hash,
+        "signature": signature
+    }
+
+
+async def verify_share_link(
+    db: AsyncSession,
+    test_id: int,
+    email: str,
+    password: Optional[str],
+    expires_at_str: str,
+    signature: str,
+    pwd_hash: Optional[str]
+) -> dict[str, Any]:
+    """
+    Validate a signed shareable link, verify password, and assign the candidate.
+    Does NOT schedule background tasks.
+
+    Args:
+        db (AsyncSession): Database session.
+        test_id (int): ID of the test.
+        email (str): Candidate email address.
+        password (Optional[str]): Password entered by candidate.
+        expires_at_str (str): Expiration string of the link.
+        signature (str): Link signature.
+        pwd_hash (Optional[str]): Expected password hash.
+
+    Returns:
+        dict[str, Any]: Dictionary containing already_assigned, token, expires_at, and test_title.
+    """
+    expected_sig = compute_signature(test_id, expires_at_str, pwd_hash or "")
+    if not hmac.compare_digest(expected_sig, signature):
+        logger.warning(f"Share link verification failed: invalid signature for test {test_id}")
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="The registration link is invalid or has been modified"
+        )
+
+    expires_at = datetime.fromisoformat(expires_at_str)
+
+    now = datetime.now(timezone.utc) if expires_at.tzinfo else datetime.utcnow()
+    if expires_at < now:
+        logger.warning(f"Share link expired: {expires_at_str} (current time: {now.isoformat()})")
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="The registration link has expired"
+        )
+
+    if pwd_hash:
+        if not password or not Crypto.verify_password(password, pwd_hash):
+            logger.warning(f"Share link verification failed: invalid password for test {test_id}")
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid test password"
+            )
+
+    stmt = select(Test).where(Test.id == test_id)
+    result = await db.execute(stmt)
+    test = result.scalar_one_or_none()
+    if not test:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="The requested test does not exist"
+        )
+
+    assignment_stmt = (
+        select(TestAssignment)
+        .where(TestAssignment.test_id == test_id)
+        .where(TestAssignment.candidate_email == email)
+    )
+    assignment_result = await db.execute(assignment_stmt)
+    assignment = assignment_result.scalar_one_or_none()
+
+    if assignment:
+        logger.info(f"Candidate {email} already assigned to test {test_id}")
+        return {
+            "already_assigned": True,
+            "token": assignment.unique_token,
+            "expires_at": assignment.expires_at,
+            "test_title": test.title
+        }
+
+    unique_token = secrets.token_urlsafe(16)
+    new_assignment = TestAssignment(
+        test_id=test_id,
+        candidate_email=email,
+        unique_token=unique_token,
+        expires_at=expires_at
+    )
+    db.add(new_assignment)
+    await db.flush()
+    logger.info(f"Assigned candidate {email} to test {test_id} via shareable link")
+
+    return {
+        "already_assigned": False,
+        "token": unique_token,
+        "expires_at": expires_at,
+        "test_title": test.title
+    }
+
 

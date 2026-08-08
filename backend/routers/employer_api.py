@@ -20,6 +20,7 @@ from services.employer_service import (
     bulk_assign_candidates_from_csv,
     duplicate_test,
     update_test_metadata,
+    create_share_link,
 )
 from services.email_service import send_email
 from core.config import BASE_URL
@@ -75,6 +76,14 @@ class UpdateTestMetadataRequest(BaseModel):
     class Config:
         extra = "forbid"
 
+class ShareLinkRequest(BaseModel):
+    test_id: int
+    expires_at: datetime
+    password: Optional[str] = None
+
+    class Config:
+        extra = "forbid"
+        
 router = APIRouter(prefix="/api/v1/employer", tags=["Employer"])
 
 
@@ -485,4 +494,40 @@ async def bulk_assign_candidates(
             status_code=status_code,
             message=detail
         )
+
+
+
+
+
+@router.post("/tests/share-link")
+async def generate_test_share_link(
+    payload: ShareLinkRequest,
+    current_user: User = Depends(require_role(["EMPLOYER"])),
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Generate a signed stateless shareable link for test self-assignment.
+    """
+    try:
+        await get_test_by_id(db=db, test_id=payload.test_id, user_id=current_user.user_id)
+        
+        link_data = create_share_link(
+            test_id=payload.test_id,
+            expires_at=payload.expires_at,
+            password=payload.password
+        )
+        return generate_response(
+            entity=link_data,
+            message="Share link configurations created successfully"
+        )
+    except Exception as e:
+        status_code = getattr(e, "status_code", 500)
+        detail = getattr(e, "detail", str(e))
+        logger.exception(f"Failed to generate share link for test {payload.test_id}: {detail}")
+        return generate_error_response(
+            exception_error=detail,
+            status_code=status_code,
+            message=detail
+        )
+
 

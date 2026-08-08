@@ -2,6 +2,9 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql import Select
+import hmac
+import hashlib
+from core.config import SECRET_KEY
 
 
 async def paginate_query(
@@ -39,3 +42,21 @@ async def paginate_query(
         "total_count": total_count,
         "items": items,
     }
+
+
+def compute_signature(test_id: int, expires_at_str: str, pwd_hash: str) -> str:
+    """
+    Generate an HMAC signature for test shareable link parameters using SECRET_KEY.
+
+    Args:
+        test_id (int): ID of the test.
+        expires_at_str (str): ISO format expiration timestamp string.
+        pwd_hash (str): Password hash string.
+
+    Returns:
+        str: Hexadecimal signature string.
+    """
+
+    message = f"{test_id}:{expires_at_str}:{pwd_hash or ''}".encode("utf-8")
+    return hmac.new(SECRET_KEY.encode("utf-8"), message, hashlib.sha256).hexdigest()
+

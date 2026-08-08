@@ -9,11 +9,14 @@ import EmployerDashboard from './components/employer/EmployerDashboard';
 import AdminDashboard from './components/AdminDashboard';
 import CandidateQuizView from './components/CandidateQuizView';
 import ResultsView from './components/ResultsView';
+import ShareTestRegistrationView from './components/ShareTestRegistrationView';
 
 export default function App() {
   const { user, loading, login, register, logout } = useAuth();
   const [currentView, setCurrentView] = useState('landing');
   const [candidateToken, setCandidateToken] = useState('');
+  const [shareTestId, setShareTestId] = useState(null);
+  const [shareQueryParams, setShareQueryParams] = useState(null);
   
   const [activeTab, setActiveTab] = useState(() => {
     const hash = window.location.hash;
@@ -59,6 +62,13 @@ export default function App() {
         if (tokenMatch) {
           setCandidateToken(tokenMatch[1]);
         }
+      } else if (hash.startsWith('#/test/share/')) {
+        setCurrentView('share-test-register');
+        const pathPart = hash.split('?')[0];
+        const testId = pathPart.replace('#/test/share/', '');
+        setShareTestId(testId);
+        const queryString = hash.includes('?') ? hash.split('?')[1] : '';
+        setShareQueryParams(new URLSearchParams(queryString));
       }
     };
 
@@ -89,7 +99,7 @@ export default function App() {
     if (loading) return;
     const hash = window.location.hash;
     const pathname = window.location.pathname;
-    if (hash.startsWith('#/assessment/take') || pathname.includes('/assessment/result/')) {
+    if (hash.startsWith('#/assessment/take') || hash.startsWith('#/test/share/') || pathname.includes('/assessment/result/')) {
       return;
     }
     if (user) {
@@ -102,7 +112,7 @@ export default function App() {
       }
     } else {
       // If candidate is not taking assessment, and user is logged out, go to landing
-      if (hash !== '#/' && !hash.startsWith('#/login') && !hash.startsWith('#/register')) {
+      if (hash !== '#/' && !hash.startsWith('#/login') && !hash.startsWith('#/register') && !hash.startsWith('#/test/share/')) {
         window.location.hash = '#/';
       }
     }
@@ -267,6 +277,7 @@ export default function App() {
           {currentView === 'admin-dashboard' && <AdminDashboard />}
           {currentView === 'assessment-take' && <CandidateQuizView token={candidateToken} />}
           {currentView === 'results-view' && <ResultsView />}
+          {currentView === 'share-test-register' && <ShareTestRegistrationView testId={shareTestId} queryParams={shareQueryParams} />}
         </main>
 
         {/* Profile Sidebar (slides in from the right) */}
