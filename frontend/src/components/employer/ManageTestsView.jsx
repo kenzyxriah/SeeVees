@@ -1,0 +1,1073 @@
+import React, { useState, useEffect, useRef } from 'react';
+import api from '../../utils/api';
+import ConfirmModal from '../ConfirmModal';
+import EditTestQuestionsView from './EditTestQuestionsView';
+
+export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreTests, loadingMoreTests }) {
+  const [panel, setPanel] = useState('list');
+  const [selectedTest, setSelectedTest] = useState(null);
+  const [testDetail, setTestDetail] = useState(null);
+  const [submissions, setSubmissions] = useState([]);
+  const [selectedSubmission, setSelectedSubmission] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [loadingDetail, setLoadingDetail] = useState(false);
+  const [loadingSub, setLoadingSub] = useState(false);
+  const [candidateEmail, setCandidateEmail] = useState('');
+  const [expiresIn, setExpiresIn] = useState(24);
+  const [assignedLink, setAssignedLink] = useState('');
+  const [assigning, setAssigning] = useState(false);
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [fileError, setFileError] = useState('');
+  const [bulkResult, setBulkResult] = useState(null);
+  const fileInputRef = useRef(null);
+
+  const [submissionsSortBy, setSubmissionsSortBy] = useState('time');
+  const [submissionsSortOrder, setSubmissionsSortOrder] = useState('desc');
+  const [submissionsFilter, setSubmissionsFilter] = useState('all');
+
+  const [infoModal, setInfoModal] = useState({ isOpen: false, title: '', message: '' });
+
+  const [isEditingTitle, setIsEditingTitle] = useState(false);
+  const [newTitleVal, setNewTitleVal] = useState('');
+
+  const [submissionsStart, setSubmissionsStart] = useState(0);
+  const [hasMoreSubmissions, setHasMoreSubmissions] = useState(true);
+  const [loadingMoreSubmissions, setLoadingMoreSubmissions] = useState(false);
+
+  const handleEmailChange = (e) => {
+    const val = e.target.value;
+    setCandidateEmail(val);
+    if (!val) {
+      setSelectedFile(null);
+      setFileError('');
+      setBulkResult(null);
+    }
+  };
+
+  const handleFileChange = (e) => {
+    setFileError('');
+    setBulkResult(null);
+    setAssignedLink('');
+    const file = e.target.files[0];
+    if (!file) return;
+
+    const max_size = 2 * 1024 * 1024;
+    if (file.size > max_size) {
+      setFileError('File size exceeds the maximum allowed limit of 2MB');
+      setSelectedFile(null);
+      setCandidateEmail('');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+
+    setSelectedFile(file);
+    setCandidateEmail(file.name);
+  };
+
+  const clearFile = () => {
+    setSelectedFile(null);
+    setCandidateEmail('');
+    setFileError('');
+    setBulkResult(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const selectedTestRef = useRef(selectedTest);
+  const selectedSubmissionRef = useRef(selectedSubmission);
+  const testDetailRef = useRef(testDetail);
+
+  useEffect(() => {
+    selectedTestRef.current = selectedTest;
+  }, [selectedTest]);
+
+  useEffect(() => {
+    selectedSubmissionRef.current = selectedSubmission;
+  }, [selectedSubmission]);
+
+  useEffect(() => {
+    testDetailRef.current = testDetail;
+  }, [testDetail]);
+
+  useEffect(() => {
+    const handleHash = async () => {
+      const hash = window.location.hash;
+      
+      // 1. Edit questions: #/employer/tests/{testId}/edit
+      const editMatch = hash.match(/^#\/employer\/tests\/(\d+)\/edit$/);
+      if (editMatch) {
+        const testId = parseInt(editMatch[1]);
+        if (!selectedTestRef.current || selectedTestRef.current.id !== testId) {
+          try {
+            const res = await api.get(`/employer/tests/${testId}`);
+            if (res.data.succeeded) {
+              setSelectedTest(res.data.entity);
+            }
+          } catch (e) { console.error(e); }
+        }
+        setPanel('edit');
+        return;
+      }
+
+      // 2. Submission detail: #/employer/submissions/{submissionId}
+      const subMatch = hash.match(/^#\/employer\/submissions\/([0-9a-f-]+)$/i);
+      if (subMatch) {
+        const subId = subMatch[1];
+        setPanel('submission');
+        if (!selectedSubmissionRef.current || selectedSubmissionRef.current.submission_id !== subId) {
+          setLoadingSub(true);
+          try {
+            const res = await api.get(`/employer/submissions/${subId}`);
+            if (res.data.succeeded) {
+              setSelectedSubmission(res.data.entity);
+            }
+          } catch (e) { console.error(e); }
+          finally { setLoadingSub(false); }
+        }
+        return;
+      }
+
+      // 3. Test detail: #/employer/tests/{testId}
+      const detailMatch = hash.match(/^#\/employer\/tests\/(\d+)$/);
+      if (detailMatch) {
+        const testId = parseInt(detailMatch[1]);
+        setPanel('detail');
+        setAssignedLink('');
+        if (!testDetailRef.current || testDetailRef.current.id !== testId) {
+          setLoadingDetail(true);
+          try {
+            const detailRes = await api.get(`/employer/tests/${testId}`);
+            if (detailRes.data.succeeded) {
+              setTestDetail(detailRes.data.entity);
+              setSelectedTest(detailRes.data.entity);
+            }
+            // Reset sorting and filtering to defaults when opening a test
+            setSubmissionsSortBy('time');
+            setSubmissionsSortOrder('desc');
+            setSubmissionsFilter('all');
+          } catch (e) { console.error(e); }
+          finally { setLoadingDetail(false); }
+        }
+        return;
+      }
+
+      // 4. Default to list
+      if (hash === '#/employer/tests' || hash === '#/employer/create' || hash === '') {
+        setPanel('list');
+        setSelectedTest(null);
+        setTestDetail(null);
+        setSelectedSubmission(null);
+      }
+    };
+
+    window.addEventListener('hashchange', handleHash);
+    handleHash();
+
+    return () => window.removeEventListener('hashchange', handleHash);
+  }, []);
+
+  const [deleteTargetId, setDeleteTargetId] = useState(null);
+
+  const handleDelete = (testId) => {
+    setDeleteTargetId(testId);
+  };
+
+  const confirmDelete = async () => {
+    const testId = deleteTargetId;
+    setDeleteTargetId(null);
+    setDeleting(true);
+    try {
+      const res = await api.delete(`/employer/tests/${testId}`);
+      if (res.data.succeeded) { setPanel('list'); reload(); }
+    } catch (err) { alert('Delete failed: ' + (err.response?.data?.message || err.message)); }
+    finally { setDeleting(false); }
+  };
+
+  const handleAssign = async (e) => {
+    e.preventDefault();
+    if (!selectedTest) return;
+    setAssigning(true);
+    setAssignedLink('');
+    setFileError('');
+    setBulkResult(null);
+
+    try {
+      if (selectedFile) {
+        // Bulk assign via CSV file upload
+        const formData = new FormData();
+        formData.append('file', selectedFile);
+
+        const res = await api.post(`/employer/tests/${selectedTest.id}/assign/bulk`, formData, {
+          headers: {
+            'Content-Type': 'multipart/form-data',
+          },
+        });
+
+        if (res.data.succeeded) {
+          const summary = res.data.entity;
+          setBulkResult(summary);
+          clearFile();
+          // Reload submissions list
+          await fetchSubmissions(selectedTest.id, submissionsSortBy, submissionsSortOrder, submissionsFilter);
+        } else {
+          setFileError(res.data.message || 'Bulk assignment failed.');
+        }
+      } else {
+        // Single candidate assign via JSON
+        const res = await api.post('/employer/tests/assign', {
+          test_id: selectedTest.id,
+          candidate_email: candidateEmail.trim(),
+          expires_in_hours: expiresIn,
+        });
+
+        if (res.data.succeeded) {
+          setAssignedLink(`${window.location.origin}/?token=${res.data.entity.token}`);
+          setCandidateEmail('');
+          // Reload submissions list
+          await fetchSubmissions(selectedTest.id, submissionsSortBy, submissionsSortOrder, submissionsFilter);
+        } else {
+          setFileError(res.data.message || 'Assignment failed.');
+        }
+      }
+    } catch (err) {
+      const errMsg = err.response?.data?.message || err.response?.data?.detail || err.message;
+      setFileError('Assignment failed: ' + errMsg);
+    } finally {
+      setAssigning(false);
+    }
+  };
+
+  const handleExportSubmissions = async () => {
+    try {
+      const res = await api.get(`/employer/tests/${testDetail?.id || selectedTest?.id}/submissions/export`, {
+        responseType: 'blob',
+      });
+      
+      let filename = `${(testDetail?.title || selectedTest?.title || 'test')}_submissions.csv`;
+      const disposition = res.headers['content-disposition'];
+      if (disposition && disposition.indexOf('attachment') !== -1) {
+        const filenameRegex = /filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/;
+        const matches = filenameRegex.exec(disposition);
+        if (matches != null && matches[1]) { 
+          filename = matches[1].replace(/['"]/g, '');
+        }
+      }
+      
+      const url = window.URL.createObjectURL(new Blob([res.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', filename);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    } catch (e) {
+      setInfoModal({
+        isOpen: true,
+        title: 'Export Failed',
+        message: 'Failed to export submissions: ' + (e.response?.data?.message || e.message)
+      });
+    }
+  };
+
+  const fetchSubmissions = async (testId, sortByVal, sortOrderVal, filterVal) => {
+    try {
+      setLoadingMoreSubmissions(true);
+      let url = `/employer/tests/${testId}/submissions?start=0&limit=10&sort_by=${sortByVal}&sort_order=${sortOrderVal}`;
+      if (filterVal !== 'all') {
+        url += `&is_passed=${filterVal === 'passed' ? 'true' : 'false'}`;
+      }
+      const subRes = await api.get(url);
+      if (subRes.data.succeeded) {
+        const items = subRes.data.entity.items || [];
+        setSubmissions(items);
+        setSubmissionsStart(0);
+        setHasMoreSubmissions(items.length < subRes.data.entity.total_count);
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setLoadingMoreSubmissions(false);
+    }
+  };
+
+  const loadMoreSubmissions = async () => {
+    if (loadingMoreSubmissions || !hasMoreSubmissions || !testDetail?.id) return;
+    setLoadingMoreSubmissions(true);
+    try {
+      const nextStart = submissionsStart + 10;
+      let url = `/employer/tests/${testDetail.id}/submissions?start=${nextStart}&limit=10&sort_by=${submissionsSortBy}&sort_order=${submissionsSortOrder}`;
+      if (submissionsFilter !== 'all') {
+        url += `&is_passed=${submissionsFilter === 'passed' ? 'true' : 'false'}`;
+      }
+      const res = await api.get(url);
+      if (res.data.succeeded) {
+        const items = res.data.entity.items || [];
+        setSubmissions(prev => [...prev, ...items]);
+        setSubmissionsStart(nextStart);
+        setHasMoreSubmissions((submissions.length + items.length) < res.data.entity.total_count);
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setLoadingMoreSubmissions(false);
+    }
+  };
+
+  const handleSubmissionsScroll = (e) => {
+    const { scrollTop, scrollHeight, clientHeight } = e.currentTarget;
+    if (scrollHeight - scrollTop <= clientHeight + 5) {
+      if (hasMoreSubmissions && !loadingMoreSubmissions && testDetail?.id) {
+        loadMoreSubmissions();
+      }
+    }
+  };
+
+  const handleTestsScroll = (e) => {
+    const { scrollTop, scrollHeight, clientHeight } = e.currentTarget;
+    if (scrollHeight - scrollTop <= clientHeight + 5) {
+      if (hasMoreTests && !loadingMoreTests) {
+        loadMoreTests();
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (panel === 'detail' && testDetail?.id) {
+      fetchSubmissions(testDetail.id, submissionsSortBy, submissionsSortOrder, submissionsFilter);
+    }
+  }, [submissionsSortBy, submissionsSortOrder, submissionsFilter, testDetail?.id, panel]);
+
+  const handleDuplicateTest = async (testId) => {
+    try {
+      const res = await api.post(`/employer/tests/${testId}/duplicate`);
+      if (res.data.succeeded) {
+        if (reload) {
+          await reload();
+        }
+        setInfoModal({
+          isOpen: true,
+          title: 'Success',
+          message: 'Test duplicated successfully! The copy has been added to your tests list.'
+        });
+      } else {
+        setInfoModal({
+          isOpen: true,
+          title: 'Duplication Failed',
+          message: 'Failed to duplicate test: ' + res.data.message
+        });
+      }
+    } catch (e) {
+      setInfoModal({
+        isOpen: true,
+        title: 'Error',
+        message: 'Failed to duplicate test: ' + (e.response?.data?.message || e.message)
+      });
+    }
+  };
+
+  const handleRenameSubmit = async (e) => {
+    e.preventDefault();
+    if (!newTitleVal.trim() || !testDetail?.id) return;
+    try {
+      const res = await api.patch(`/employer/tests/${testDetail.id}/metadata`, {
+        title: newTitleVal.trim()
+      });
+      if (res.data.succeeded) {
+        setTestDetail(prev => ({ ...prev, title: res.data.entity.title }));
+        if (reload) {
+          await reload();
+        }
+        setIsEditingTitle(false);
+        setInfoModal({
+          isOpen: true,
+          title: 'Success',
+          message: 'Quiz renamed successfully!'
+        });
+      } else {
+        setInfoModal({
+          isOpen: true,
+          title: 'Error',
+          message: 'Failed to rename quiz: ' + res.data.message
+        });
+      }
+    } catch (err) {
+      setInfoModal({
+        isOpen: true,
+        title: 'Error',
+        message: 'Failed to rename quiz: ' + (err.response?.data?.message || err.message)
+      });
+    }
+  };
+
+
+  // ── TESTS TABLE ──────────────────────────────────────────
+  if (panel === 'list') {
+    return (
+      <>
+        <ConfirmModal
+          isOpen={deleteTargetId !== null}
+          title="Delete Test"
+          message="Are you sure you want to permanently delete this test? All candidate assignments and submissions for this test will be deleted. This action cannot be undone."
+          confirmText="Delete permanently"
+          isDanger={true}
+          onConfirm={confirmDelete}
+          onCancel={() => setDeleteTargetId(null)}
+        />
+        <ConfirmModal
+          isOpen={infoModal.isOpen}
+          title={infoModal.title}
+          message={infoModal.message}
+          confirmText="OK"
+          showCancel={false}
+          onConfirm={() => setInfoModal({ isOpen: false, title: '', message: '' })}
+          onCancel={() => setInfoModal({ isOpen: false, title: '', message: '' })}
+        />
+        <div className="flat-card" style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+          <h3>Your Tests ({tests.length})</h3>
+        {tests.length === 0 ? (
+          <p style={{ color: 'var(--text-muted)' }}>No tests yet. Use "Create New Test" to get started.</p>
+        ) : (
+          <div 
+            onScroll={handleTestsScroll}
+            style={{ maxHeight: '350px', overflowY: 'auto', overflowX: 'auto', border: '1px solid var(--glass-border)', borderRadius: '8px' }}
+          >
+            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <thead>
+                <tr style={{ borderBottom: '2px solid var(--glass-border)', textAlign: 'left' }}>
+                  <th style={{ padding: '0.75rem 1rem', fontSize: '0.82rem', color: 'var(--text-muted)', fontWeight: 600, whiteSpace: 'nowrap' }}>Title</th>
+                  <th style={{ padding: '0.75rem 1rem', fontSize: '0.82rem', color: 'var(--text-muted)', fontWeight: 600, whiteSpace: 'nowrap' }}>Questions</th>
+                  <th style={{ padding: '0.75rem 1rem', fontSize: '0.82rem', color: 'var(--text-muted)', fontWeight: 600, whiteSpace: 'nowrap' }}>Duration</th>
+                  <th style={{ padding: '0.75rem 1rem', fontSize: '0.82rem', color: 'var(--text-muted)', fontWeight: 600, whiteSpace: 'nowrap' }}>Pass Score</th>
+                  <th style={{ padding: '0.75rem 1rem', fontSize: '0.82rem', color: 'var(--text-muted)', fontWeight: 600, whiteSpace: 'nowrap' }}>Created</th>
+                  <th style={{ padding: '0.75rem 1rem', fontSize: '0.82rem', color: 'var(--text-muted)', fontWeight: 600, whiteSpace: 'nowrap', textAlign: 'right' }}>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {tests.map((test) => (
+                  <tr key={test.id} style={{ borderBottom: '1px solid var(--glass-border)' }}>
+                    <td style={{ padding: '1rem 1rem', fontWeight: 600 }}>{test.title}</td>
+                    <td style={{ padding: '1rem 1rem', fontSize: '0.9rem', color: 'var(--text-muted)' }}>{test.question_count} Qs</td>
+                    <td style={{ padding: '1rem 1rem', fontSize: '0.9rem', color: 'var(--text-muted)' }}>{test.duration_minutes} mins</td>
+                    <td style={{ padding: '1rem 1rem', fontSize: '0.9rem', color: 'var(--text-muted)' }}>{test.pass_score ?? '—'} pts</td>
+                    <td style={{ padding: '1rem 1rem', fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                      {test.created_at ? new Date(test.created_at).toLocaleDateString() : '—'}
+                    </td>
+                    <td style={{ padding: '1rem 1rem', textAlign: 'right' }}>
+                      <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
+                        <button 
+                          className="btn-secondary" 
+                          style={{ padding: '0.45rem', borderRadius: '6px', color: 'var(--text-main)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }} 
+                          title="View Details"
+                          onClick={() => window.location.hash = `#/employer/tests/${test.id}`}
+                        >
+                          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                            <circle cx="12" cy="12" r="3"/>
+                          </svg>
+                        </button>
+                        <button 
+                          className="btn-secondary" 
+                          style={{ padding: '0.45rem', borderRadius: '6px', color: 'var(--text-main)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }} 
+                          title="Duplicate Test"
+                          onClick={() => handleDuplicateTest(test.id)}
+                        >
+                          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+                            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+                          </svg>
+                        </button>
+                        <button 
+                          className="btn-secondary" 
+                          style={{ padding: '0.45rem', borderRadius: '6px', color: 'var(--danger)', borderColor: 'rgba(220,38,38,0.2)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }} 
+                          title="Delete Test"
+                          disabled={deleting} 
+                          onClick={() => handleDelete(test.id)}
+                        >
+                          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                            <polyline points="3 6 5 6 21 6"/>
+                            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+                            <line x1="10" y1="11" x2="10" y2="17"/>
+                            <line x1="14" y1="11" x2="14" y2="17"/>
+                          </svg>
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {loadingMoreTests && (
+              <div style={{ textAlign: 'center', padding: '0.75rem', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+                Loading more tests...
+              </div>
+            )}
+          </div>
+        )}
+        </div>
+      </>
+    );
+  }
+
+  // ── TEST DETAIL (submissions + assign) ───────────────────
+  if (panel === 'detail') {
+    return (
+      <>
+        <ConfirmModal
+          isOpen={deleteTargetId !== null}
+          title="Delete Test"
+          message="Are you sure you want to permanently delete this test? All candidate assignments and submissions for this test will be deleted. This action cannot be undone."
+          confirmText="Delete permanently"
+          isDanger={true}
+          onConfirm={confirmDelete}
+          onCancel={() => setDeleteTargetId(null)}
+        />
+        <ConfirmModal
+          isOpen={infoModal.isOpen}
+          title={infoModal.title}
+          message={infoModal.message}
+          confirmText="OK"
+          showCancel={false}
+          onConfirm={() => setInfoModal({ isOpen: false, title: '', message: '' })}
+          onCancel={() => setInfoModal({ isOpen: false, title: '', message: '' })}
+        />
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+          <button className="btn-secondary" style={{ alignSelf: 'flex-start' }} onClick={() => window.location.hash = '#/employer/tests'}>←  Back to Tests</button>
+          {loadingDetail && (
+            <div className="flat-card" style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '3rem' }}>Loading...</div>
+          )}
+          {!loadingDetail && testDetail && (
+            <>
+              <div className="flat-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '1rem' }}>
+                <div>
+                  {isEditingTitle ? (
+                    <form onSubmit={handleRenameSubmit} style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', marginBottom: '0.5rem' }}>
+                      <input
+                        className="input-field"
+                        value={newTitleVal}
+                        onChange={(e) => setNewTitleVal(e.target.value)}
+                        style={{ fontSize: '1.2rem', fontWeight: 700, padding: '0.2rem 0.5rem', width: '250px' }}
+                        autoFocus
+                        required
+                      />
+                      <button type="submit" className="btn-primary" style={{ padding: '0.35rem 0.75rem', fontSize: '0.8rem' }}>Save</button>
+                      <button type="button" className="btn-secondary" style={{ padding: '0.35rem 0.75rem', fontSize: '0.8rem' }} onClick={() => setIsEditingTitle(false)}>Cancel</button>
+                    </form>
+                  ) : (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
+                      <h2 style={{ margin: 0 }}>{testDetail.title}</h2>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNewTitleVal(testDetail.title);
+                          setIsEditingTitle(true);
+                        }}
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          color: 'var(--text-muted)',
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          padding: '4px',
+                          borderRadius: '4px',
+                          transition: 'all 0.15s'
+                        }}
+                        onMouseEnter={(e) => e.currentTarget.style.color = '#6366f1'}
+                        onMouseLeave={(e) => e.currentTarget.style.color = 'var(--text-muted)'}
+                        title="Rename Test"
+                      >
+                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M12 20h9"/>
+                          <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+                        </svg>
+                      </button>
+                    </div>
+                  )}
+                  <div style={{ display: 'flex', gap: '2rem', fontSize: '0.9rem', color: 'var(--text-muted)' }}>
+                    <span>{testDetail.questions?.length ?? 0} Questions</span>
+                    <span>{testDetail.duration_minutes} mins</span>
+                    <span>Pass: {testDetail.pass_score ?? '—'} pts</span>
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: '0.75rem' }}>
+                  <button className="btn-secondary" onClick={() => window.location.hash = `#/employer/tests/${testDetail.id}/edit`}>Edit Questions</button>
+                  <button className="btn-secondary" style={{ color: 'var(--danger)' }} disabled={deleting} onClick={() => handleDelete(testDetail.id)}>Delete Test</button>
+                </div>
+              </div>
+
+            <div className="flat-card" style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+              <h3 style={{ margin: 0 }}>Assign to Candidate</h3>
+              
+              {fileError && (
+                <div style={{
+                  color: 'var(--danger)',
+                  background: 'rgba(220, 38, 38, 0.08)',
+                  border: '1px solid rgba(220, 38, 38, 0.2)',
+                  borderRadius: '8px',
+                  padding: '0.75rem 1rem',
+                  fontSize: '0.85rem',
+                  fontWeight: 500
+                }}>
+                  {fileError}
+                </div>
+              )}
+
+              {bulkResult && (
+                <div style={{
+                  color: 'var(--success)',
+                  background: 'rgba(5, 150, 105, 0.08)',
+                  border: '1px solid rgba(5, 150, 105, 0.2)',
+                  borderRadius: '8px',
+                  padding: '0.75rem 1rem',
+                  fontSize: '0.85rem'
+                }}>
+                  <p style={{ fontWeight: 700, marginBottom: '0.25rem' }}>Bulk assignment completed successfully!</p>
+                  <ul style={{ paddingLeft: '1.25rem', margin: 0, fontSize: '0.82rem' }}>
+                    <li>Total unique emails detected: <strong>{bulkResult.total_uploaded}</strong></li>
+                    <li>Newly assigned & invited: <strong>{bulkResult.successfully_assigned}</strong></li>
+                    {bulkResult.total_uploaded - bulkResult.successfully_assigned > 0 && (
+                      <li>Skipped (already assigned/active): <strong>{bulkResult.total_uploaded - bulkResult.successfully_assigned}</strong></li>
+                    )}
+                  </ul>
+                </div>
+              )}
+
+              <form onSubmit={handleAssign} style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
+                <div style={{ flex: '2', minWidth: '200px', position: 'relative' }}>
+                  <label style={{ display: 'block', marginBottom: '0.4rem', fontSize: '0.85rem' }}>Candidate Email</label>
+                  <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                    <input
+                      className="input-field"
+                      type="text"
+                      placeholder={selectedFile ? "" : "Enter candidate email..."}
+                      value={candidateEmail}
+                      onChange={handleEmailChange}
+                      readOnly={!!selectedFile}
+                      required
+                      style={{
+                        paddingRight: selectedFile ? '2.5rem' : (candidateEmail ? '2.5rem' : '10.5rem'),
+                        backgroundColor: selectedFile ? 'rgba(99, 102, 241, 0.03)' : undefined,
+                        borderColor: selectedFile ? 'rgba(99, 102, 241, 0.4)' : undefined,
+                        fontWeight: selectedFile ? 600 : undefined,
+                        color: selectedFile ? '#6366f1' : undefined
+                      }}
+                    />
+                    
+                    {/* Hidden input for CSV file upload */}
+                    <input
+                      type="file"
+                      ref={fileInputRef}
+                      onChange={handleFileChange}
+                      accept=".csv"
+                      style={{ display: 'none' }}
+                    />
+
+                    {/* Show "Upload CSV" button if no text is entered */}
+                    {!candidateEmail && !selectedFile && (
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        style={{
+                          position: 'absolute',
+                          right: '8px',
+                          top: '50%',
+                          transform: 'translateY(-50%)',
+                          background: 'rgba(99, 102, 241, 0.08)',
+                          border: '1px solid rgba(99, 102, 241, 0.2)',
+                          borderRadius: '6px',
+                          padding: '0.4rem 0.8rem',
+                          fontSize: '0.78rem',
+                          fontWeight: 600,
+                          color: '#6366f1',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '0.4rem',
+                          transition: 'all 0.15s ease',
+                          cursor: 'pointer'
+                        }}
+                        onMouseEnter={(e) => {
+                          e.currentTarget.style.background = 'rgba(99, 102, 241, 0.15)';
+                          e.currentTarget.style.borderColor = 'rgba(99, 102, 241, 0.35)';
+                        }}
+                        onMouseLeave={(e) => {
+                          e.currentTarget.style.background = 'rgba(99, 102, 241, 0.08)';
+                          e.currentTarget.style.borderColor = 'rgba(99, 102, 241, 0.2)';
+                        }}
+                      >
+                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
+                        </svg>
+                        Upload CSV
+                      </button>
+                    )}
+
+                    {/* Show "✕" clear button if file is selected */}
+                    {selectedFile && (
+                      <button
+                        type="button"
+                        onClick={clearFile}
+                        style={{
+                          position: 'absolute',
+                          right: '12px',
+                          top: '50%',
+                          transform: 'translateY(-50%)',
+                          background: 'none',
+                          border: 'none',
+                          color: 'var(--danger)',
+                          fontSize: '1.1rem',
+                          cursor: 'pointer',
+                          padding: '4px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center'
+                        }}
+                        title="Clear selected file"
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </div>
+                </div>
+                
+                {/* Expires input is only used/visible if we're not uploading a file */}
+                <div style={{ width: '130px', opacity: selectedFile ? 0.5 : 1, transition: 'opacity 0.2s' }}>
+                  <label style={{ display: 'block', marginBottom: '0.4rem', fontSize: '0.85rem' }}>Expires In (hrs)</label>
+                  <input
+                    className="input-field"
+                    type="number"
+                    required
+                    min="1"
+                    disabled={!!selectedFile}
+                    value={expiresIn}
+                    onChange={(e) => setExpiresIn(parseInt(e.target.value))}
+                  />
+                </div>
+
+                <button
+                  className="btn-primary"
+                  type="submit"
+                  disabled={assigning}
+                  style={{ minWidth: '130px' }}
+                >
+                  {assigning ? 'Processing...' : (selectedFile ? 'Bulk Assign' : 'Assign & Invite')}
+                </button>
+              </form>
+
+              {assignedLink && (
+                <div className="flat-card" style={{ background: 'rgba(16,185,129,0.1)', borderColor: 'rgba(16,185,129,0.3)', marginTop: '0.5rem' }}>
+                  <p style={{ fontSize: '0.85rem', color: 'var(--success)', fontWeight: 600, marginBottom: '0.5rem' }}>Invitation link created:</p>
+                  <input className="input-field" readOnly value={assignedLink} onClick={(e) => e.target.select()} style={{ fontSize: '0.85rem' }} />
+                </div>
+              )}
+            </div>
+
+            <div className="flat-card" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
+                <h3 style={{ margin: 0 }}>Submissions ({submissions.length})</h3>
+                
+                <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                  {/* Filter Selector */}
+                  <select
+                    value={submissionsFilter}
+                    onChange={(e) => setSubmissionsFilter(e.target.value)}
+                    style={{
+                      padding: '0.35rem 0.6rem',
+                      borderRadius: '6px',
+                      border: '1px solid var(--glass-border)',
+                      background: 'rgba(255, 255, 255, 0.05)',
+                      color: 'var(--text)',
+                      fontSize: '0.82rem',
+                      fontWeight: 500,
+                      cursor: 'pointer',
+                      outline: 'none',
+                      transition: 'border-color 0.15s ease'
+                    }}
+                  >
+                    <option value="all">All Results</option>
+                    <option value="passed">Passed</option>
+                    <option value="failed">Failed</option>
+                  </select>
+
+                  {/* Sort By Selector */}
+                  <select
+                    value={submissionsSortBy}
+                    onChange={(e) => setSubmissionsSortBy(e.target.value)}
+                    style={{
+                      padding: '0.35rem 0.6rem',
+                      borderRadius: '6px',
+                      border: '1px solid var(--glass-border)',
+                      background: 'rgba(255, 255, 255, 0.05)',
+                      color: 'var(--text)',
+                      fontSize: '0.82rem',
+                      fontWeight: 500,
+                      cursor: 'pointer',
+                      outline: 'none',
+                      transition: 'border-color 0.15s ease'
+                    }}
+                  >
+                    <option value="time">Sort by Date</option>
+                    <option value="score">Sort by Score</option>
+                  </select>
+
+                  {/* Sort Order Toggle Button */}
+                  <button
+                    type="button"
+                    onClick={() => setSubmissionsSortOrder(prev => prev === 'asc' ? 'desc' : 'asc')}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      width: '32px',
+                      height: '32px',
+                      borderRadius: '6px',
+                      border: '1px solid var(--glass-border)',
+                      background: 'rgba(255, 255, 255, 0.05)',
+                      color: 'var(--text)',
+                      cursor: 'pointer',
+                      transition: 'all 0.15s ease'
+                    }}
+                    title={submissionsSortOrder === 'asc' ? 'Ascending Order' : 'Descending Order'}
+                  >
+                    {submissionsSortOrder === 'asc' ? (
+                      <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                        <line x1="12" y1="5" x2="12" y2="19"/>
+                        <polyline points="19 12 12 5 5 12"/>
+                      </svg>
+                    ) : (
+                      <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                        <line x1="12" y1="5" x2="12" y2="19"/>
+                        <polyline points="5 12 12 19 19 12"/>
+                      </svg>
+                    )}
+                  </button>
+                </div>
+              </div>
+              {submissions.length === 0 ? (
+                <p style={{ color: 'var(--text-muted)' }}>No submissions yet.</p>
+              ) : (
+                <div 
+                  onScroll={handleSubmissionsScroll}
+                  style={{ maxHeight: '350px', overflowY: 'auto', overflowX: 'auto', border: '1px solid var(--glass-border)', borderRadius: '8px' }}
+                >
+                  <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                    <thead>
+                      <tr style={{ borderBottom: '2px solid var(--glass-border)', textAlign: 'left' }}>
+                        <th style={{ padding: '0.6rem 0.75rem', fontSize: '0.82rem', color: 'var(--text-muted)', fontWeight: 600 }}>#</th>
+                        <th style={{ padding: '0.6rem 0.75rem', fontSize: '0.82rem', color: 'var(--text-muted)', fontWeight: 600 }}>Candidate</th>
+                        <th style={{ padding: '0.6rem 0.75rem', fontSize: '0.82rem', color: 'var(--text-muted)', fontWeight: 600 }}>Score</th>
+                        <th style={{ padding: '0.6rem 0.75rem', fontSize: '0.82rem', color: 'var(--text-muted)', fontWeight: 600 }}>Result</th>
+                        <th style={{ padding: '0.6rem 0.75rem', fontSize: '0.82rem', color: 'var(--text-muted)', fontWeight: 600 }}>Submitted</th>
+                        <th style={{ padding: '0.6rem 0.75rem', textAlign: 'right' }}>
+                          <button
+                            type="button"
+                            onClick={handleExportSubmissions}
+                            style={{
+                              background: 'rgba(99, 102, 241, 0.08)',
+                              border: '1px solid rgba(99, 102, 241, 0.2)',
+                              borderRadius: '6px',
+                              padding: '0.30rem 0.65rem',
+                              fontSize: '0.75rem',
+                              fontWeight: 600,
+                              color: '#6366f1',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.35rem',
+                              transition: 'all 0.15s ease',
+                              cursor: 'pointer'
+                            }}
+                            onMouseEnter={(e) => {
+                              e.currentTarget.style.background = 'rgba(99, 102, 241, 0.15)';
+                              e.currentTarget.style.borderColor = 'rgba(99, 102, 241, 0.35)';
+                            }}
+                            onMouseLeave={(e) => {
+                              e.currentTarget.style.background = 'rgba(99, 102, 241, 0.08)';
+                              e.currentTarget.style.borderColor = 'rgba(99, 102, 241, 0.2)';
+                            }}
+                            title="Export all submissions to CSV"
+                          >
+                            <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                              <polyline points="7 10 12 15 17 10"/>
+                              <line x1="12" y1="15" x2="12" y2="3"/>
+                            </svg>
+                            Export CSV
+                          </button>
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {submissions.map((sub, idx) => (
+                        <tr key={sub.submission_id} style={{ borderBottom: '1px solid var(--glass-border)' }}>
+                          <td style={{ padding: '0.75rem', fontSize: '0.9rem', color: 'var(--text-muted)' }}>{idx + 1}</td>
+                          <td style={{ padding: '0.75rem', fontSize: '0.9rem' }}>{sub.candidate_email}</td>
+                          <td style={{ padding: '0.75rem', fontSize: '0.9rem' }}>{sub.score}</td>
+                          <td style={{ padding: '0.75rem' }}>
+                            <span className={`badge ${sub.is_passed ? 'badge-success' : 'badge-danger'}`}>
+                              {sub.is_passed ? 'Passed' : 'Failed'}
+                            </span>
+                          </td>
+                          <td style={{ padding: '0.75rem', fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                            {sub.submitted_at ? new Date(sub.submitted_at).toLocaleString() : '—'}
+                          </td>
+                          <td style={{ padding: '0.75rem' }}>
+                            <button className="btn-secondary" style={{ padding: '0.3rem 0.65rem', fontSize: '0.8rem' }} onClick={() => window.location.hash = `#/employer/submissions/${sub.submission_id}`}>View Details</button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {loadingMoreSubmissions && (
+                    <div style={{ textAlign: 'center', padding: '0.75rem', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+                      Loading more submissions...
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Questions section */}
+            {testDetail.questions && testDetail.questions.length > 0 && (
+              <div className="flat-card" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                <h3>Questions ({testDetail.questions.length})</h3>
+                <div style={{ maxHeight: '400px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '1rem', paddingRight: '6px' }}>
+                  {testDetail.questions.map((q, idx) => (
+                    <div key={q.id} className="flat-card" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', margin: 0 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-muted)' }}>Q{idx + 1}  ·  {q.type}  ·  {q.points} pts</span>
+                      </div>
+                      <p style={{ fontSize: '0.95rem', whiteSpace: 'pre-wrap' }}>{q.content}</p>
+                      {q.type === 'MCQ' && q.options && (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                          {Object.entries(q.options).sort().map(([key, val]) => (
+                            <div key={key} style={{
+                              display: 'flex', alignItems: 'center', gap: '0.75rem',
+                              padding: '0.4rem 0.75rem', borderRadius: '6px',
+                              background: q.correct_answer === key ? 'rgba(16,185,129,0.15)' : 'rgba(255,255,255,0.03)',
+                              border: `1px solid ${q.correct_answer === key ? 'rgba(16,185,129,0.4)' : 'var(--glass-border)'}`,
+                            }}>
+                              <span style={{ fontWeight: 700, fontSize: '0.82rem', color: q.correct_answer === key ? 'var(--success)' : 'var(--text-muted)', minWidth: '18px' }}>{key}</span>
+                              <span style={{ fontSize: '0.9rem', flex: 1 }}>{val}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      {q.type === 'CODING' && (
+                        <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+                          <span style={{ fontWeight: 600 }}>Correct answer: </span>
+                          <code style={{ background: 'rgba(0,0,0,0.3)', padding: '0.2rem 0.5rem', borderRadius: '4px', fontSize: '0.85rem' }}>{q.correct_answer}</code>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            </>
+          )}
+        </div>
+      </>
+    );
+  }
+
+  // ── SUBMISSION DETAIL ─────────────────────────────────────
+  if (panel === 'submission') {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+        <button className="btn-secondary" style={{ alignSelf: 'flex-start' }} onClick={() => { window.location.hash = `#/employer/tests/${selectedSubmission?.assignment?.test_id || selectedTest?.id || ''}`; }}>←  Back to Submissions</button>
+        {loadingSub && (
+          <div className="flat-card" style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '3rem' }}>Loading submission...</div>
+        )}
+        {!loadingSub && selectedSubmission && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+            <div className="flat-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
+              <div>
+                <h2 style={{ marginBottom: '0.3rem' }}>{selectedSubmission.assignment?.test?.title || 'Submission'}</h2>
+                <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>{selectedSubmission.candidate_email}</p>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '1.5rem' }}>
+                <div style={{ textAlign: 'center' }}>
+                  <div style={{ fontSize: '2rem', fontWeight: 800 }}>{selectedSubmission.score}</div>
+                  <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Score</div>
+                </div>
+                <span className={`badge ${selectedSubmission.is_passed ? 'badge-success' : 'badge-danger'}`} style={{ fontSize: '0.95rem', padding: '0.4rem 1rem' }}>
+                  {selectedSubmission.is_passed ? 'Passed' : 'Failed'}
+                </span>
+              </div>
+            </div>
+            {Object.entries(selectedSubmission.submission_breakdown || {}).map(([qId, info], idx) => {
+              const submitted = (selectedSubmission.answers || {})[qId];
+              const question = (selectedSubmission.assignment?.test?.questions || []).find(q => String(q.id) === qId);
+              return (
+                <div key={qId} className="flat-card" style={{ borderLeft: `4px solid ${info.is_correct ? 'var(--success)' : 'var(--danger)'}`, display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 600 }}>Q{idx + 1}  ·  {info.type}</span>
+                    <span style={{ fontSize: '0.85rem', fontWeight: 700, color: info.is_correct ? 'var(--success)' : 'var(--danger)' }}>
+                      {info.points_earned}/{info.points_possible} pts  ·  {info.is_correct ? '✓ Correct' : '✗ Wrong'}
+                    </span>
+                  </div>
+                  {question && <p style={{ fontSize: '0.95rem', whiteSpace: 'pre-wrap', fontWeight: '500', marginBottom: '0.5rem' }}>{question.content}</p>}
+                  
+                  {/* MCQ Options with highlight */}
+                  {question && info.type === 'MCQ' && question.options && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', marginTop: '0.5rem', marginBottom: '0.5rem' }}>
+                      {Object.entries(question.options).sort().map(([key, val]) => {
+                        const isCandidateChoice = submitted === key;
+                        const isCorrectChoice = info.correct_answer === key;
+                        
+                        let bg = 'rgba(0, 0, 0, 0.01)';
+                        let border = '1px solid var(--glass-border)';
+                        let color = 'var(--text-main)';
+                        
+                        if (isCorrectChoice) {
+                          bg = 'rgba(16, 185, 129, 0.08)';
+                          border = '1px solid rgba(16, 185, 129, 0.3)';
+                          color = 'var(--success)';
+                        } else if (isCandidateChoice && !info.is_correct) {
+                          bg = 'rgba(239, 68, 68, 0.08)';
+                          border = '1px solid rgba(239, 68, 68, 0.3)';
+                          color = 'var(--danger)';
+                        }
+                        
+                        return (
+                          <div key={key} style={{
+                            display: 'flex', alignItems: 'center', gap: '0.75rem',
+                            padding: '0.45rem 0.75rem', borderRadius: '6px',
+                            background: bg, border: border, color: color
+                          }}>
+                            <span style={{ fontWeight: 700, fontSize: '0.85rem', minWidth: '18px' }}>{key}</span>
+                            <span style={{ fontSize: '0.9rem', flex: 1 }}>{val}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* Coding Answer */}
+                  {info.type === 'CODING' && (
+                    <div style={{ marginTop: '0.5rem' }}>
+                      <div style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginBottom: '0.25rem' }}>Candidate's implementation</div>
+                      <pre style={{
+                        background: 'rgba(0, 0, 0, 0.03)', padding: '1rem', borderRadius: '8px',
+                        border: '1px solid var(--glass-border)', fontSize: '0.85rem', fontFamily: 'monospace',
+                        overflowX: 'auto', whiteSpace: 'pre-wrap', margin: 0
+                      }}>
+                        {submitted ? submitted : <em style={{ opacity: 0.6 }}>No code submitted</em>}
+                      </pre>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // ── EDIT QUESTIONS ────────────────────────────────────────
+  if (panel === 'edit') {
+    return <EditTestQuestionsView test={selectedTest} onBack={() => { window.location.hash = `#/employer/tests/${selectedTest?.id || ''}`; }} />;
+  }
+
+  return null;
+}

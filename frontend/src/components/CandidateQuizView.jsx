@@ -1,0 +1,378 @@
+import React, { useState, useEffect, useRef } from 'react';
+import api from '../utils/api';
+import ConfirmModal from './ConfirmModal';
+import ResultsView from './ResultsView';
+
+const X_API_KEY = 'seevees_secret_api_key_999';
+
+export default function CandidateQuizView({ token }) {
+  const [step, setStep] = useState('instructions');
+  const [instructions, setInstructions] = useState(null);
+  const [quizDetails, setQuizDetails] = useState(null);
+  const [answers, setAnswers] = useState({});
+  const [currentQuestionIdx, setCurrentQuestionIdx] = useState(0);
+  const [remainingSeconds, setRemainingSeconds] = useState(0);
+  const [loadingStep, setLoadingStep] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const [submissionId, setSubmissionId] = useState('');
+  const [showConfirmSubmit, setShowConfirmSubmit] = useState(false);
+  const timerRef = useRef(null);
+
+  const fetchInstructions = async () => {
+    try {
+      const res = await api.post('/assessment/instructions', { token });
+      if (res.data.succeeded) {
+        setInstructions(res.data.entity);
+      } else {
+        setError(res.data.message);
+      }
+    } catch (e) {
+      setError(e.response?.data?.message || 'Failed to load test instructions.');
+    }
+  };
+
+  useEffect(() => {
+    if (token) {
+      fetchInstructions();
+    }
+  }, [token]);
+
+  const startTest = async () => {
+    setLoadingStep(true);
+    try {
+      const res = await api.post('/assessment/take', { token });
+      if (res.data.succeeded) {
+        setQuizDetails(res.data.entity);
+        setRemainingSeconds(res.data.entity.remaining_seconds);
+        setStep('active-quiz');
+        if (res.data.entity.draft_answers) {
+          setAnswers(res.data.entity.draft_answers);
+        }
+      } else {
+        setError(res.data.message);
+        setStep('error');
+      }
+    } catch (e) {
+      setError(e.response?.data?.message || 'Failed to start assessment.');
+      setStep('error');
+    } finally {
+      setLoadingStep(false);
+    }
+  };
+
+  useEffect(() => {
+    if (step === 'active-quiz' && remainingSeconds > 0) {
+      timerRef.current = setInterval(() => {
+        setRemainingSeconds((prev) => {
+          if (prev <= 1) {
+            clearInterval(timerRef.current);
+            submitQuiz(true);
+            return 0;
+          }
+          return prev - 1;
+        });
+      }, 1000);
+    }
+    return () => clearInterval(timerRef.current);
+  }, [step]);
+
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      // Check if test is active before blocking developer shortcuts
+      if (step !== 'active-quiz') return;
+
+      const isMac = navigator.platform.toUpperCase().indexOf('MAC') >= 0;
+      const cmdOrCtrl = isMac ? e.metaKey : e.ctrlKey;
+      const shift = e.shiftKey;
+
+      // F12
+      if (e.key === 'F12' || e.keyCode === 123) {
+        e.preventDefault();
+        e.stopPropagation();
+        return false;
+      }
+
+      // Ctrl + Shift + I / J / C
+      if (cmdOrCtrl && shift && (e.key === 'I' || e.key === 'i' || e.key === 'J' || e.key === 'j' || e.key === 'C' || e.key === 'c' || e.keyCode === 73 || e.keyCode === 74 || e.keyCode === 67)) {
+        e.preventDefault();
+        e.stopPropagation();
+        return false;
+      }
+
+      // Ctrl + U (View Source)
+      if (cmdOrCtrl && (e.key === 'U' || e.key === 'u' || e.keyCode === 85)) {
+        e.preventDefault();
+        e.stopPropagation();
+        return false;
+      }
+
+      // Ctrl + S (Save Page)
+      if (cmdOrCtrl && (e.key === 'S' || e.key === 's' || e.keyCode === 83)) {
+        e.preventDefault();
+        e.stopPropagation();
+        return false;
+      }
+    };
+
+    const handleCopyCut = (e) => {
+      if (step === 'active-quiz') {
+        e.preventDefault();
+        return false;
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown, true);
+    window.addEventListener('copy', handleCopyCut, true);
+    window.addEventListener('cut', handleCopyCut, true);
+
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown, true);
+      window.removeEventListener('copy', handleCopyCut, true);
+      window.removeEventListener('cut', handleCopyCut, true);
+    };
+  }, [step]);
+
+  const saveDraft = async (updatedAnswers) => {
+    try {
+      await api.post(
+        '/assessment/save-draft',
+        { token, answers: updatedAnswers },
+        { headers: { 'x-api-key': X_API_KEY } }
+      );
+    } catch (e) {
+      console.error('Failed to save draft', e);
+    }
+  };
+
+  const handleSelectMCQ = (questionId, value) => {
+    const newAnswers = { ...answers, [questionId]: value };
+    setAnswers(newAnswers);
+    saveDraft(newAnswers);
+  };
+
+  const handleChangeCoding = (questionId, value) => {
+    setAnswers({ ...answers, [questionId]: value });
+  };
+
+  const handleQuestionChange = (direction) => {
+    setLoadingStep(true);
+    saveDraft(answers);
+    setTimeout(() => {
+      if (direction === 'next') {
+        setCurrentQuestionIdx((prev) => prev + 1);
+      } else {
+        setCurrentQuestionIdx((prev) => prev - 1);
+      }
+      setLoadingStep(false);
+    }, 400);
+  };
+
+  const submitQuiz = async () => {
+    setSubmitting(true);
+    clearInterval(timerRef.current);
+    try {
+      const res = await api.post('/assessment/submit', { token, answers });
+      if (res.data.succeeded) {
+        setSubmissionId(res.data.entity.submission_id);
+        setStep('completed');
+      } else {
+        setError(res.data.message);
+        setStep('error');
+      }
+    } catch (e) {
+      setError(e.response?.data?.message || 'Submission failed.');
+      setStep('error');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const formatTime = (sec) => {
+    const mins = Math.floor(sec / 60);
+    const secs = sec % 60;
+    return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+  };
+
+  if (step === 'instructions') {
+    return (
+      <div style={{ display: 'flex', justifyContent: 'center', padding: '2rem 0' }}>
+        <div className="glass-card" style={{ width: '100%', maxWidth: '600px', display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+          {error ? (
+            <div style={{ color: 'var(--danger)', textAlign: 'center' }}>
+              <h3>Error Loading Assessment</h3>
+              <p style={{ marginTop: '0.5rem' }}>{error}</p>
+            </div>
+          ) : instructions ? (
+            <>
+              <h2>Test Invitation: {instructions.title}</h2>
+              <div style={{ display: 'flex', gap: '2rem', borderBottom: '1px solid var(--glass-border)', paddingBottom: '1rem' }}>
+                <div>
+                  <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>Duration</span>
+                  <p style={{ fontSize: '1.2rem', fontWeight: '600' }}>{instructions.duration_minutes} Minutes</p>
+                </div>
+                <div>
+                  <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>Passing Score</span>
+                  <p style={{ fontSize: '1.2rem', fontWeight: '600' }}>{instructions.pass_score} Points</p>
+                </div>
+              </div>
+              <div>
+                <h3>Instructions:</h3>
+                <ul style={{ paddingLeft: '1.25rem', marginTop: '0.5rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                  <li>You must complete the test within the allocated time.</li>
+                  <li>Draft answers are saved automatically as you progress.</li>
+                  <li>Coding questions will be tested against automatic test suites.</li>
+                  <li>Do not close or reload the browser.</li>
+                </ul>
+              </div>
+              <button className="btn-primary" style={{ alignSelf: 'flex-start', marginTop: '1rem' }} onClick={startTest}>
+                Start Assessment
+              </button>
+            </>
+          ) : (
+            <div style={{ textAlign: 'center', color: 'var(--text-muted)' }}>Fetching instructions...</div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  if (loadingStep) {
+    return (
+      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '400px' }}>
+        <div className="loader" style={{ fontSize: '1.2rem' }}>Processing step...</div>
+      </div>
+    );
+  }
+
+  if (step === 'active-quiz' && quizDetails) {
+    const currentQuestion = quizDetails.questions[currentQuestionIdx];
+    return (
+      <div 
+        style={{ 
+          display: 'flex', 
+          flexDirection: 'column', 
+          gap: '1.5rem', 
+          maxWidth: '800px', 
+          margin: '0 auto',
+          userSelect: 'none',
+          WebkitUserSelect: 'none',
+          MozUserSelect: 'none',
+          msUserSelect: 'none'
+        }}
+        onContextMenu={(e) => e.preventDefault()}
+      >
+        <div className="glass-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '1rem 2rem' }}>
+          <h3>{quizDetails.title}</h3>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <span style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>Time Remaining:</span>
+            <span style={{ fontSize: '1.2rem', fontWeight: '700', color: remainingSeconds < 60 ? 'var(--danger)' : 'var(--success)' }}>
+              {formatTime(remainingSeconds)}
+            </span>
+          </div>
+        </div>
+
+        <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--glass-border)', paddingBottom: '1rem' }}>
+            <h4>Question {currentQuestionIdx + 1} of {quizDetails.questions.length}</h4>
+            <span className="badge badge-success">{currentQuestion.points} Points</span>
+          </div>
+
+          <p style={{ fontSize: '1.1rem', whiteSpace: 'pre-wrap' }}>{currentQuestion.content}</p>
+
+          {currentQuestion.type === 'MCQ' ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', marginTop: '1rem' }}>
+              {Object.entries(currentQuestion.options).map(([key, val]) => (
+                <label
+                  key={key}
+                  className="glass-card"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '1rem',
+                    padding: '1rem',
+                    background: answers[currentQuestion.id] === key ? 'rgba(99,102,241,0.15)' : 'rgba(0,0,0,0.15)',
+                    borderColor: answers[currentQuestion.id] === key ? '#6366f1' : 'var(--glass-border)',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <input
+                    type="radio"
+                    name={`q-${currentQuestion.id}`}
+                    checked={answers[currentQuestion.id] === key}
+                    onChange={() => handleSelectMCQ(currentQuestion.id, key)}
+                  />
+                  <span><strong>{key}:</strong> {val}</span>
+                </label>
+              ))}
+            </div>
+          ) : (
+            <div style={{ marginTop: '1rem' }}>
+              <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.9rem' }}>Your Code Implementation:</label>
+              <textarea
+                className="input-field"
+                rows="10"
+                style={{ fontFamily: 'monospace', fontSize: '0.95rem' }}
+                value={answers[currentQuestion.id] || ''}
+                onChange={(e) => handleChangeCoding(currentQuestion.id, e.target.value)}
+              />
+            </div>
+          )}
+
+          <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '2rem' }}>
+            <button
+              className="btn-secondary"
+              disabled={currentQuestionIdx === 0}
+              onClick={() => handleQuestionChange('prev')}
+            >
+              Previous
+            </button>
+
+            {currentQuestionIdx < quizDetails.questions.length - 1 ? (
+              <button
+                className="btn-primary"
+                onClick={() => handleQuestionChange('next')}
+              >
+                Next
+              </button>
+            ) : (
+              <button
+                className="btn-primary"
+                style={{ background: 'var(--accent-gradient)', boxShadow: '0 4px 15px rgba(236,72,153,0.4)' }}
+                disabled={submitting}
+                onClick={() => setShowConfirmSubmit(true)}
+              >
+                {submitting ? 'Submitting...' : 'Submit Assessment'}
+              </button>
+            )}
+          </div>
+        </div>
+        <ConfirmModal
+          isOpen={showConfirmSubmit}
+          title="Confirm Submission"
+          message="Are you sure you want to submit your assessment? Once submitted, you cannot change your answers."
+          confirmText="Submit"
+          onConfirm={() => {
+            setShowConfirmSubmit(false);
+            submitQuiz();
+          }}
+          onCancel={() => setShowConfirmSubmit(false)}
+        />
+      </div>
+    );
+  }
+
+  if (step === 'completed') {
+    return <ResultsView submissionId={submissionId} />;
+  }
+
+  return (
+    <div style={{ display: 'flex', justifyContent: 'center', padding: '4rem 0' }}>
+      <div className="glass-card" style={{ width: '100%', maxWidth: '500px', textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+        <h2 style={{ color: 'var(--danger)' }}>Assessment Error</h2>
+        <p>{error || 'An error occurred during assessment.'}</p>
+        <a href="/" className="btn-primary" style={{ alignSelf: 'center', marginTop: '1rem' }}>Go Home</a>
+      </div>
+    </div>
+  );
+}
