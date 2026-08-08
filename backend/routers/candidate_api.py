@@ -17,7 +17,7 @@ from services.candidate_service import (
     get_candidate_submission_result,
 )
 from services.employer_service import verify_share_link
-from services.email_service import send_email
+from services.email_service import send_email, send_submission_result_email
 from core.config import BASE_URL
 
 router = APIRouter(prefix="/api/v1/assessment", tags=["Assessment"])
