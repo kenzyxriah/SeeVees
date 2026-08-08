@@ -85,9 +85,8 @@ async def get_all_tests(
     paginated_res = await paginate_query(db, stmt, start=start, limit=limit)
     raw_tests: list[Test] = paginated_res["items"]
 
-    summary_items = []
-    for test in raw_tests:
-        summary_items.append({
+    summary_items = list(
+        {
             "id": test.id,
             "title": test.title,
             "pass_score": test.pass_score,
@@ -96,7 +95,9 @@ async def get_all_tests(
             "question_count": len(test.questions),
             "in_progress_count": sum(1 for a in test.assignments if a.status in ["STARTED"]),
             "created_at": test.created_at,
-        })
+        }
+        for test in raw_tests
+    )
 
     logger.info(f"Retrieved tests offset {start}, limit {limit} (Total: {paginated_res['total_count']})")
 
@@ -140,18 +141,18 @@ async def get_all_submissions(
     paginated_res = await paginate_query(db, stmt, start=start, limit=limit)
     raw_submissions: list[Submission] = paginated_res["items"]
 
-    summary_items = []
-    for sub in raw_submissions:
-        assignment = sub.assignment
-        summary_items.append({
+    summary_items = list(
+        {
             "submission_id": str(sub.id),
             "assignment_id": str(sub.assignment_id) if sub.assignment_id else None,
-            "test_id": assignment.test_id if assignment is not None else None,
+            "test_id": sub.assignment.test_id if sub.assignment is not None else None,
             "candidate_email": sub.candidate_email,
             "score": sub.score,
             "is_passed": sub.is_passed,
             "submitted_at": sub.submitted_at,
-        })
+        }
+        for sub in raw_submissions
+    )
 
     logger.info(f"Retrieved submissions offset {start}, limit {limit} (Total: {paginated_res['total_count']})")
 

@@ -5,6 +5,7 @@ export default function ResultsView({ submissionId: initialSubmissionId }) {
   const [submissionId, setSubmissionId] = useState(initialSubmissionId || '');
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
+  const [showReview, setShowReview] = useState(false);
 
   useEffect(() => {
     if (!submissionId) {
@@ -34,57 +35,157 @@ export default function ResultsView({ submissionId: initialSubmissionId }) {
     loadResult();
   }, [submissionId]);
 
+  if (error) {
+    return (
+      <div style={{ display: 'flex', justifyContent: 'center', padding: '2rem 0' }}>
+        <div className="glass-card" style={{ width: '100%', maxWidth: '600px', display: 'flex', flexDirection: 'column', gap: '1.5rem', textAlign: 'center' }}>
+          <h2 style={{ color: 'var(--danger)' }}>Result Error</h2>
+          <p style={{ marginTop: '0.5rem' }}>{error}</p>
+          <a href="/" className="btn-primary" style={{ display: 'inline-block', marginTop: '1rem' }}>Go Home</a>
+        </div>
+      </div>
+    );
+  }
+
+  if (!result) {
+    return (
+      <div style={{ display: 'flex', justifyContent: 'center', padding: '2rem 0' }}>
+        <div className="glass-card" style={{ width: '100%', maxWidth: '600px', padding: '3rem', textAlign: 'center', color: 'var(--text-muted)' }}>
+          Retrieving assessment result...
+        </div>
+      </div>
+    );
+  }
+
+  if (showReview) {
+    return (
+      <div style={{ display: 'flex', justifyContent: 'center', padding: '2rem 0' }}>
+        <div className="glass-card" style={{ width: '100%', maxWidth: '800px', display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+          <h2 style={{ textAlign: 'center', marginBottom: '1rem' }}>Review Your Answers</h2>
+          
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+            {(result.questions || []).map((q, idx) => {
+              const candidateAns = (result.answers || {})[q.id];
+              const breakdown = (result.submission_breakdown || {})[q.id] || {};
+              const isCorrect = breakdown.is_correct || false;
+
+              return (
+                <div key={q.id} className="flat-card" style={{ border: '1px solid var(--glass-border)', background: 'rgba(255, 255, 255, 0.02)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem', flexWrap: 'wrap', gap: '0.5rem' }}>
+                    <span style={{ fontWeight: 700, color: 'var(--text-muted)' }}>Question {idx + 1} ({q.type})</span>
+                    <span style={{ fontSize: '0.85rem', fontWeight: 600, color: isCorrect ? 'var(--success)' : 'var(--danger)' }}>
+                      {isCorrect ? `Correct (+${q.points} pts)` : `Incorrect (0 / ${q.points} pts)`}
+                    </span>
+                  </div>
+
+                  <p style={{ margin: '0 0 1rem 0', whiteSpace: 'pre-wrap', fontWeight: 600 }}>{q.content}</p>
+
+                  {q.type === 'MCQ' ? (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                      <div style={{ padding: '0.75rem', borderRadius: '6px', background: isCorrect ? 'rgba(34, 197, 94, 0.1)' : 'rgba(239, 68, 68, 0.1)', border: `1px solid ${isCorrect ? 'var(--success)' : 'var(--danger)'}` }}>
+                        <span style={{ fontWeight: 700 }}>Your Answer: </span>
+                        <span>{candidateAns ? `${candidateAns}: ${(q.options || {})[candidateAns] || ''}` : 'No Answer'}</span>
+                      </div>
+                      {!isCorrect && (
+                        <div style={{ padding: '0.75rem', borderRadius: '6px', background: 'rgba(34, 197, 94, 0.1)', border: '1px solid var(--success)', marginTop: '0.25rem' }}>
+                          <span style={{ fontWeight: 700, color: 'var(--success)' }}>Correct Answer: </span>
+                          <span>{q.correct_answer}: {(q.options || {})[q.correct_answer] || ''}</span>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                      <div>
+                        <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '0.25rem' }}>Submitted Code:</span>
+                        <pre style={{ margin: 0, padding: '1rem', background: '#1e1e1e', color: '#d4d4d4', borderRadius: '6px', overflowX: 'auto', fontSize: '0.85rem', border: `1px solid ${isCorrect ? 'var(--success)' : 'var(--danger)'}` }}>
+                          <code>{candidateAns || '# No Code Submitted'}</code>
+                        </pre>
+                      </div>
+                      
+                      {!isCorrect && (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', background: 'rgba(239, 68, 68, 0.05)', padding: '1rem', borderRadius: '6px', border: '1px solid rgba(239, 68, 68, 0.2)' }}>
+                          <div>
+                            <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--danger)', display: 'block' }}>Expected Output (Stdout):</span>
+                            <pre style={{ margin: '0.25rem 0 0 0', padding: '0.5rem', background: 'rgba(0,0,0,0.1)', borderRadius: '4px', fontSize: '0.8rem' }}>{q.correct_answer}</pre>
+                          </div>
+                          {breakdown.stdout && (
+                            <div>
+                              <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block' }}>Actual Output (Stdout):</span>
+                              <pre style={{ margin: '0.25rem 0 0 0', padding: '0.5rem', background: 'rgba(0,0,0,0.1)', borderRadius: '4px', fontSize: '0.8rem' }}>{breakdown.stdout}</pre>
+                            </div>
+                          )}
+                          {breakdown.stderr && (
+                            <div>
+                              <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--danger)', display: 'block' }}>Errors (Stderr):</span>
+                              <pre style={{ margin: '0.25rem 0 0 0', padding: '0.5rem', background: 'rgba(239, 68, 68, 0.1)', color: 'var(--danger)', borderRadius: '4px', fontSize: '0.8rem' }}>{breakdown.stderr}</pre>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          <div style={{ display: 'flex', gap: '1rem', justifyContent: 'center', marginTop: '2rem' }}>
+            <button onClick={() => setShowReview(false)} className="btn-secondary">
+              Back to Summary
+            </button>
+            <a href="/" className="btn-primary">
+              Return Home
+            </a>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div style={{ display: 'flex', justifyContent: 'center', padding: '2rem 0' }}>
       <div className="glass-card" style={{ width: '100%', maxWidth: '600px', display: 'flex', flexDirection: 'column', gap: '1.5rem', textAlign: 'center' }}>
-        {error ? (
-          <div>
-            <h2 style={{ color: 'var(--danger)' }}>Result Error</h2>
-            <p style={{ marginTop: '0.5rem' }}>{error}</p>
-            <a href="/" className="btn-primary" style={{ display: 'inline-block', marginTop: '1rem' }}>Go Home</a>
+        <h2>Assessment Results</h2>
+        <div style={{ display: 'flex', justifyContent: 'center', margin: '2rem 0' }}>
+          <div
+            style={{
+              width: '150px',
+              height: '150px',
+              borderRadius: '50%',
+              border: '8px solid',
+              borderColor: result.is_passed ? 'var(--success)' : 'var(--danger)',
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'center',
+              alignItems: 'center',
+              background: 'rgba(0,0,0,0.2)'
+            }}
+          >
+            <span style={{ fontSize: '2.5rem', fontWeight: '800' }}>{result.score}</span>
+            <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>Score</span>
           </div>
-        ) : result ? (
-          <>
-            <h2>Assessment Results</h2>
-            <div style={{ display: 'flex', justifyContent: 'center', margin: '2rem 0' }}>
-              <div
-                style={{
-                  width: '150px',
-                  height: '150px',
-                  borderRadius: '50%',
-                  border: '8px solid',
-                  borderColor: result.is_passed ? 'var(--success)' : 'var(--danger)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'center',
-                  alignItems: 'center',
-                  background: 'rgba(0,0,0,0.2)'
-                }}
-              >
-                <span style={{ fontSize: '2.5rem', fontWeight: '800' }}>{result.score}</span>
-                <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>Score</span>
-              </div>
-            </div>
+        </div>
 
-            <div>
-              <span className={`badge ${result.is_passed ? 'badge-success' : 'badge-danger'}`} style={{ fontSize: '1rem', padding: '0.5rem 1.5rem' }}>
-                {result.is_passed ? 'Passed' : 'Failed'}
-              </span>
-            </div>
+        <div>
+          <span className={`badge ${result.is_passed ? 'badge-success' : 'badge-danger'}`} style={{ fontSize: '1rem', padding: '0.5rem 1.5rem' }}>
+            {result.is_passed ? 'Passed' : 'Failed'}
+          </span>
+        </div>
 
-            <p style={{ color: 'var(--text-muted)', fontSize: '1rem', marginTop: '1rem', maxWidth: '400px', alignSelf: 'center' }}>
-              {result.is_passed
-                ? 'Congratulations! You have successfully passed this technical assessment.'
-                : 'Unfortunately, you did not achieve the required passing score for this assessment.'}
-            </p>
+        <p style={{ color: 'var(--text-muted)', fontSize: '1rem', marginTop: '1rem', maxWidth: '400px', alignSelf: 'center' }}>
+          {result.is_passed
+            ? 'Congratulations! You have successfully passed this technical assessment.'
+            : 'Unfortunately, you did not achieve the required passing score for this assessment.'}
+        </p>
 
-            <a href="/" className="btn-primary" style={{ alignSelf: 'center', marginTop: '2rem' }}>
-              Return Home
-            </a>
-          </>
-        ) : (
-          <div style={{ color: 'var(--text-muted)' }}>Retrieving assessment result...</div>
-        )}
+        <div style={{ display: 'flex', gap: '1rem', justifyContent: 'center', marginTop: '2rem' }}>
+          <button onClick={() => setShowReview(true)} className="btn-primary">
+            Review Answers
+          </button>
+          <a href="/" className="btn-secondary">
+            Return Home
+          </a>
+        </div>
       </div>
     </div>
   );

@@ -144,16 +144,17 @@ async def get_assigned_test_by_token(db: AsyncSession, token: str) -> dict[str, 
         cached_draft = await shared.redis_client.get(draft_key)
         draft_answers = json.loads(cached_draft) if cached_draft else {}
 
-        safe_questions = []
-        for q in test.questions:
-            safe_questions.append({
+        safe_questions = list(
+            {
                 "id": str(q.id),
                 "type": q.type,
                 "content": q.content,
                 "options": q.options,
                 "test_cases": q.test_cases,
                 "points": q.points,
-            })
+            }
+            for q in test.questions
+        )
 
         return {
             "token": token,
@@ -285,7 +286,7 @@ async def submit_test_answers(
 async def get_candidate_submission_result(
     db: AsyncSession,
     submission_id: uuid.UUID,
-) -> Submission:
+) -> dict[str, Any]:
     """
     Retrieve submission result and score breakdown by submission ID.
 
@@ -294,7 +295,7 @@ async def get_candidate_submission_result(
         submission_id (uuid.UUID): Submission UUID.
 
     Returns:
-        Submission: The requested Submission model.
+        dict[str, Any]: The serialized submission details.
 
     Raises:
         HTTPException 404: If submission is not found.
@@ -302,7 +303,7 @@ async def get_candidate_submission_result(
     stmt = (
         select(Submission)
         .where(Submission.id == submission_id)
-        .options(selectinload(Submission.assignment).selectinload(TestAssignment.test))
+        .options(selectinload(Submission.assignment).selectinload(TestAssignment.test).selectinload(Test.questions))
     )
     result = await db.execute(stmt)
     submission = result.scalar_one_or_none()
@@ -314,4 +315,29 @@ async def get_candidate_submission_result(
         f"Submission result retrieved successfully. Candidate: {submission.candidate_email}, "
         f"Score: {submission.score}, Passed: {submission.is_passed}"
     )
-    return submission
+
+    test = submission.assignment.test if submission.assignment else None
+    questions_list = []
+    if test and test.questions:
+        questions_list = list(
+            {
+                "id": str(q.id),
+                "type": q.type,
+                "content": q.content,
+                "options": q.options,
+                "points": q.points,
+                "correct_answer": q.correct_answer
+            }
+            for q in test.questions
+        )
+
+    return {
+        "id": str(submission.id),
+        "score": submission.score,
+        "is_passed": submission.is_passed,
+        "candidate_email": submission.candidate_email,
+        "submitted_at": submission.submitted_at.isoformat() if submission.submitted_at else None,
+        "answers": submission.answers,
+        "submission_breakdown": submission.submission_breakdown,
+        "questions": questions_list
+    }
