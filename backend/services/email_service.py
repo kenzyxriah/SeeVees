@@ -13,9 +13,6 @@ async def send_email_via_resend(to_email: str, subject: str, body: str) -> None:
         subject (str): Email subject line.
         body (str): Plain text email content.
     """
-    if not RESEND_API_KEY:
-        logger.warning("RESEND_API_KEY is not set. Email will not be sent.")
-        return
 
     logger.info(f"Preparing email for {to_email} with subject: {subject}")
 
@@ -56,7 +53,7 @@ async def send_email(candidate_email: str, test_title: str, access_link: str, ex
     """
     subject = f"You have been assigned a technical test: {test_title}"
     body = (
-        f"""Good day,\n\n
+        f"""Good day,\n
 You have been invited to take a technical assessment: {test_title}.\n\n
 Access Link: {access_link}\n
 Expires At: {expires_at.strftime('%Y-%m-%d %H:%M:%S')}\n\n
@@ -79,10 +76,34 @@ async def send_submission_result_email(candidate_email: str, test_title: str, su
     subject = f"Your results for: {test_title}"
     body = (
         f"""Good day,\n\n
-Your results for the assessment '{test_title}' are ready.\n\n
+Your results for the assessment '{test_title}' are ready.\n
 You can view your score and breakdown at any time using the link below:\n
-{result_link}\n\n
+{result_link}\n
 Best regards,\n
 SeeVees Team"""
     )
     await send_email_via_resend(candidate_email, subject, body)
+
+
+async def send_password_reset_email(to_email: str, reset_link: str, default_password: str) -> None:
+    """
+    Generate and dispatch a password reset email to a user.
+
+    Args:
+        to_email (str): Recipient email address.
+        reset_link (str): Verification link with unique token.
+        default_password (str): Plain-text default password assigned.
+    """
+    subject = "Password Reset Request - SeeVees"
+    body = (
+        f"Good day,\n"
+        f"You have requested to reset your password for SeeVees. Please click the link below to verify your email, and log in:\n\n"
+        f"{reset_link}\n"
+        f"Your temporary default password will be: {default_password}\n\n"
+        f"Please change this password immediately in your profile settings after logging in.\n"
+        f"This reset link will expire in 1 hour. And once validated, expires\n\n"
+        f"Best regards,\n"
+        f"SeeVees Team"
+    )
+    await send_email_via_resend(to_email, subject, body)
+

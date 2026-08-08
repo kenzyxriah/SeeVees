@@ -1,8 +1,9 @@
-from fastapi import APIRouter, Depends, status, HTTPException, Request, Cookie
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Depends, status, HTTPException, Request, Cookie, BackgroundTasks
+from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from pydantic import BaseModel, Field
 from typing import Optional
+import urllib.parse
 
 from common.api_response import generate_response, generate_error_response
 from common.logger import logger
@@ -10,6 +11,8 @@ from core.database import get_db
 from core.limiter import limiter
 from models.user import RoleEnum
 from services.auth_service import register_user, authenticate_user
+from services.password_reset_service import request_password_reset, process_password_reset
+from services.email_service import send_password_reset_email
 from core.auth import *
 from core.config import ENVIRONMENT
 
@@ -44,6 +47,14 @@ class LoginRequest(BaseModel):
 
     class Config:
         extra = "forbid"
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: str
+
+    class Config:
+        extra = "forbid"
+
 
 
 @router.post("/register")
@@ -199,5 +210,59 @@ async def logout(refresh_token: Optional[str] = Cookie(None)):
         **COOKIE_SETTINGS
     )
     return response
+
+
+@router.post("/forgot-password")
+@limiter.limit("3/day")
+async def forgot_password(
+    request: Request,
+    payload: ForgotPasswordRequest,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Request a password reset. Sends an email with temporary password and verification link.
+    """
+    try:
+        reset_link, default_password = await request_password_reset(db=db, email=payload.email)
+        background_tasks.add_task(send_password_reset_email, to_email=payload.email, 
+                                  reset_link=reset_link, default_password=default_password)
+        return generate_response(succeeded=True, entity={}, message="Password reset email to be sent successfully")
+
+    except Exception as e:
+        status_code = getattr(e, "status_code", 500)
+        detail = getattr(e, "detail", str(e))
+        logger.exception(f"An unexpected error occurred during forgot password request: {detail}")
+        return generate_error_response(
+            exception_error=detail,
+            status_code=status_code,
+            message=detail
+        )
+
+
+@router.get("/reset-password")
+async def reset_password(token: str, db: AsyncSession = Depends(get_db)):
+    """
+    Reset password link landing. Updates database, clears Redis token, logs the user in,
+    and redirects to the frontend dashboard.
+    """
+    try:
+        token_data = await process_password_reset(db=db, token=token)
+        refresh_token = token_data["refresh_token"]
+        
+        response = RedirectResponse(url="/", status_code=status.HTTP_303_SEE_OTHER)
+        response.set_cookie(
+            value=refresh_token,
+            max_age=MAX_AGE,
+            **COOKIE_SETTINGS
+        )
+        return response
+    except Exception as e:
+        detail = getattr(e, "detail", str(e))
+        logger.exception(f"An unexpected error occurred during password reset execution: {detail}")
+
+        encoded_err = urllib.parse.quote(detail)
+        return RedirectResponse(url=f"/#/login?error={encoded_err}", status_code=status.HTTP_303_SEE_OTHER)
+
 
 

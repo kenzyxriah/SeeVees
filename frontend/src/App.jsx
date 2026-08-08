@@ -39,9 +39,9 @@ export default function App() {
       const hash = window.location.hash || '#/';
       if (hash === '#/' || hash === '') {
         setCurrentView('landing');
-      } else if (hash === '#/login') {
+      } else if (hash.startsWith('#/login')) {
         setCurrentView('login');
-      } else if (hash === '#/register') {
+      } else if (hash.startsWith('#/register')) {
         setCurrentView('register');
       } else if (hash.startsWith('#/employer/')) {
         setCurrentView('employer-dashboard');
@@ -102,7 +102,7 @@ export default function App() {
       }
     } else {
       // If candidate is not taking assessment, and user is logged out, go to landing
-      if (hash !== '#/' && hash !== '#/login' && hash !== '#/register') {
+      if (hash !== '#/' && !hash.startsWith('#/login') && !hash.startsWith('#/register')) {
         window.location.hash = '#/';
       }
     }
