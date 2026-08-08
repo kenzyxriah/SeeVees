@@ -21,7 +21,7 @@ export default function CreateTestView({ onSuccess }) {
       correct_answer: '',
       points: 5,
       options: type === 'MCQ' ? { A: '', B: '' } : null,
-      test_cases: type === 'CODING' ? { 'hello()': 'world' } : null,
+      test_cases: null,
     };
     const updated = [...questions, newQ];
     setQuestions(updated);
@@ -231,7 +231,7 @@ export default function CreateTestView({ onSuccess }) {
                 <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
                   {q.type !== 'MCQ' && (
                     <div style={{ flex: '1', minWidth: '200px' }}>
-                      <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.85rem' }}>Correct Answer</label>
+                      <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.85rem' }}>Expected Output (Stdout)</label>
                       <input className="input-field" required value={q.correct_answer} onChange={(e) => updateQuestionField(q.id, 'correct_answer', e.target.value)} />
                     </div>
                   )}

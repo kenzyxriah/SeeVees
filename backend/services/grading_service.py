@@ -1,7 +1,7 @@
 from typing import Any, Optional
 from common.logger import logger
 from models.question import Question, QuestionTypeEnum
-
+from lib.ast_check import run as ast_run
 
 async def grade_submission(
     questions: list[Question],
@@ -36,9 +36,23 @@ async def grade_submission(
 
         is_correct = False
         points_earned = 0
+        stdout, stderr, returncode = None, None, None
 
         if answer is None:
             logger.info(f"Question {q_id_str} unanswered by candidate")
+
+        elif question.type == QuestionTypeEnum.CODING:
+            result = ast_run(str(answer))
+            stdout = result.get("stdout")
+            stderr = result.get("stderr")
+            returncode = result.get("returncode")
+                
+            stdout_stripped = str(stdout).strip() if stdout is not None else ""
+            expected_stripped = str(question.correct_answer).strip()
+            
+            if stdout_stripped == expected_stripped:
+                is_correct = True
+                points_earned = question.points
 
         elif str(answer).strip().lower() == str(question.correct_answer).strip().lower():
             is_correct = True
@@ -52,6 +66,9 @@ async def grade_submission(
             "is_correct": is_correct,
             "correct_answer": question.correct_answer
         }
+        if question.type == QuestionTypeEnum.CODING:
+            breakdown[q_id_str]["stdout"] = stdout
+            breakdown[q_id_str]["stderr"] = stderr
      
     pass_check = pass_score is not None
     is_passed = (total_score >= pass_score) if pass_check else True
