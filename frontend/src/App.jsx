@@ -680,7 +680,7 @@ function EmployerDashboard({ activeTab }) {
   const [tests, setTests] = useState([]);
   const [stats, setStats] = useState({
     totalTests: 0,
-    totalQuestions: 0,
+    inProgress: 0,
     totalSubmissions: 0,
     passRate: 0
   });
@@ -699,9 +699,9 @@ function EmployerDashboard({ activeTab }) {
         setTestsStart(0);
         setHasMoreTests(items.length < testsRes.data.entity.total_count);
         
-        let totalQuestions = 0;
+        let inProgress = 0;
         items.forEach(t => {
-          totalQuestions += (t.question_count || 0);
+          inProgress += (t.in_progress_count || 0);
         });
 
         const subsPromises = items.map(t => api.get(`/employer/tests/${t.id}/submissions`));
@@ -721,7 +721,7 @@ function EmployerDashboard({ activeTab }) {
         
         setStats({
           totalTests: testsRes.data.entity.total_count,
-          totalQuestions,
+          inProgress,
           totalSubmissions,
           passRate
         });
@@ -764,8 +764,8 @@ function EmployerDashboard({ activeTab }) {
             <span style={{ fontSize: '1.8rem', fontWeight: 800 }}>{stats.totalTests}</span>
           </div>
           <div className="flat-card" style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', borderRadius: '12px', padding: '1.25rem 1.5rem' }}>
-            <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)', fontWeight: 600 }}>Total Questions</span>
-            <span style={{ fontSize: '1.8rem', fontWeight: 800 }}>{stats.totalQuestions}</span>
+            <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)', fontWeight: 600 }}>In Progress</span>
+            <span style={{ fontSize: '1.8rem', fontWeight: 800 }}>{stats.inProgress}</span>
           </div>
           <div className="flat-card" style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', borderRadius: '12px', padding: '1.25rem 1.5rem' }}>
             <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)', fontWeight: 600 }}>Candidates Evaluated</span>
@@ -2046,35 +2046,37 @@ function ManageTestsView({ tests, reload, loadMoreTests, hasMoreTests, loadingMo
             {testDetail.questions && testDetail.questions.length > 0 && (
               <div className="flat-card" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
                 <h3>Questions ({testDetail.questions.length})</h3>
-                {testDetail.questions.map((q, idx) => (
-                  <div key={q.id} className="flat-card" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-muted)' }}>Q{idx + 1}  ·  {q.type}  ·  {q.points} pts</span>
+                <div style={{ maxHeight: '400px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '1rem', paddingRight: '6px' }}>
+                  {testDetail.questions.map((q, idx) => (
+                    <div key={q.id} className="flat-card" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', margin: 0 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-muted)' }}>Q{idx + 1}  ·  {q.type}  ·  {q.points} pts</span>
+                      </div>
+                      <p style={{ fontSize: '0.95rem', whiteSpace: 'pre-wrap' }}>{q.content}</p>
+                      {q.type === 'MCQ' && q.options && (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                          {Object.entries(q.options).sort().map(([key, val]) => (
+                            <div key={key} style={{
+                              display: 'flex', alignItems: 'center', gap: '0.75rem',
+                              padding: '0.4rem 0.75rem', borderRadius: '6px',
+                              background: q.correct_answer === key ? 'rgba(16,185,129,0.15)' : 'rgba(255,255,255,0.03)',
+                              border: `1px solid ${q.correct_answer === key ? 'rgba(16,185,129,0.4)' : 'var(--glass-border)'}`,
+                            }}>
+                              <span style={{ fontWeight: 700, fontSize: '0.82rem', color: q.correct_answer === key ? 'var(--success)' : 'var(--text-muted)', minWidth: '18px' }}>{key}</span>
+                              <span style={{ fontSize: '0.9rem', flex: 1 }}>{val}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      {q.type === 'CODING' && (
+                        <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+                          <span style={{ fontWeight: 600 }}>Correct answer: </span>
+                          <code style={{ background: 'rgba(0,0,0,0.3)', padding: '0.2rem 0.5rem', borderRadius: '4px', fontSize: '0.85rem' }}>{q.correct_answer}</code>
+                        </div>
+                      )}
                     </div>
-                    <p style={{ fontSize: '0.95rem', whiteSpace: 'pre-wrap' }}>{q.content}</p>
-                    {q.type === 'MCQ' && q.options && (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-                        {Object.entries(q.options).sort().map(([key, val]) => (
-                          <div key={key} style={{
-                            display: 'flex', alignItems: 'center', gap: '0.75rem',
-                            padding: '0.4rem 0.75rem', borderRadius: '6px',
-                            background: q.correct_answer === key ? 'rgba(16,185,129,0.15)' : 'rgba(255,255,255,0.03)',
-                            border: `1px solid ${q.correct_answer === key ? 'rgba(16,185,129,0.4)' : 'var(--glass-border)'}`,
-                          }}>
-                            <span style={{ fontWeight: 700, fontSize: '0.82rem', color: q.correct_answer === key ? 'var(--success)' : 'var(--text-muted)', minWidth: '18px' }}>{key}</span>
-                            <span style={{ fontSize: '0.9rem', flex: 1 }}>{val}</span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                    {q.type === 'CODING' && (
-                      <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                        <span style={{ fontWeight: 600 }}>Correct answer: </span>
-                        <code style={{ background: 'rgba(0,0,0,0.3)', padding: '0.2rem 0.5rem', borderRadius: '4px', fontSize: '0.85rem' }}>{q.correct_answer}</code>
-                      </div>
-                    )}
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
             )}
           </>

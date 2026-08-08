@@ -76,7 +76,7 @@ async def get_all_tests(
     Returns:
         dict[str, Any]: Dictionary containing total_count and items summary.
     """
-    stmt = select(Test).options(selectinload(Test.questions)).order_by(Test.created_at.desc())
+    stmt = select(Test).options(selectinload(Test.questions), selectinload(Test.assignments)).order_by(Test.created_at.desc())
     stmt = stmt.where(Test.deleted.is_(False))
 
     if employer_id is not None:
@@ -94,6 +94,7 @@ async def get_all_tests(
             "duration_minutes": test.duration_minutes,
             "created_by_id": str(test.created_by_id),
             "question_count": len(test.questions),
+            "in_progress_count": sum(1 for a in test.assignments if a.status in ["STARTED"]),
             "created_at": test.created_at,
         })
 
