@@ -1,101 +1,105 @@
-# SeeVees
+<div align="center">
 
-SeeVees is a small assessment platform built for employers to create technical tests, send them to candidates, and review submissions. The app is intentionally focused on a simple setup with two main roles:
+<br />
+<br />
 
-- Admin
-- Employer
+<h1>⚡ SeeVees Assessment Platform</h1>
 
-Candidates are not expected to create accounts and use the platform as a general product. They are invited by email, take the assessment, and later access their result through a submission link.
+<p><strong>Technical Assessment Platform for Employers & Candidates</strong></p>
 
-## What this project does
+<p>
+  <img src="https://img.shields.io/badge/Python-3.10+-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python" />
+  <img src="https://img.shields.io/badge/FastAPI-0.100+-009688?style=for-the-badge&logo=fastapi&logoColor=white" alt="FastAPI" />
+  <img src="https://img.shields.io/badge/React-18.0+-61DAFB?style=for-the-badge&logo=react&logoColor=black" alt="React" />
+  <img src="https://img.shields.io/badge/PostgreSQL-15+-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL" />
+  <img src="https://img.shields.io/badge/Redis-Cache-DC382D?style=for-the-badge&logo=redis&logoColor=white" alt="Redis" />
+  <img src="https://img.shields.io/badge/License-MIT-22c55e?style=for-the-badge" alt="License" />
+</p>
 
-The service currently supports:
+<p>
+  <a href="#-overview">Overview</a> •
+  <a href="#-features">Features</a> •
+  <a href="#-tech-stack">Tech Stack</a> •
+  <a href="#-data-model">Data Model</a> •
+  <a href="#-getting-started">Getting Started</a> •
+  <a href="#-api-reference">API Reference</a>
+</p>
 
-- employer sign-up and login
-- admin and employer access control
-- creating and managing tests
-- assigning tests to candidates by email
-- collecting answers and storing submissions
-- reviewing submissions for a test
-- basic result access for candidates
+</div>
 
-## Assumptions and decisions
+---
 
-This implementation was kept intentionally direct and practical:
+## 📖 Overview
 
-- The platform is mainly for employers, so the app focuses on Admin and Employer roles.
-- Candidates only need access to the assessment flow and submission result. They do not need their own account experience.
-- The database is managed through Docker Compose for this project. A managed database would also work, but this was the simplest route.
-- The app uses PostgreSQL and Redis, both started through Docker Compose.
+**SeeVees** is a production-ready, high-performance technical assessment platform built for modern recruitment. It empowers employers to create comprehensive technical quizzes (featuring multiple-choice and coding questions), distribute them securely to candidates via email invitation or signed shareable self-registration links, track real-time quiz progression with automatic grading, and export detailed telemetry results.
 
-## Requirements
+SeeVees ensures a highly engaging candidate experience without requiring tedious login registration, while providing employers with robust, role-based controls.
 
-Before you run the project, make sure you have:
+---
 
-- Docker Desktop installed and running
-- Python 3.10+ installed
-- pip available
+## ✨ Features
 
-## Setup
+<table>
+  <tr>
+    <td width="50%">
 
-1. Open the project folder.
-2. Make sure the environment file is present at the project root as `.env`.
-3. Install Python dependencies:
+### 📝 Test Management & Customization
+Define core quiz constraints, duration limits, passing scores, and populate tests with rich MCQs or Coding questions.
 
-```bash
-pip install -r requirements.txt
-```
+    </td>
+    <td width="50%">
 
-4. Start the database services and API:
+### 🔗 Stateless Shareable Link Claims
+Generate signed, secure shareable registration links with customizable expiration deadlines and optional access passwords.
 
-```bash
-docker compose up --build
-```
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
 
-This will start:
+### 📬 Automatic Background Mailers
+Invite candidates by email or notify them of newly assigned assessments directly.
 
-- the FastAPI service on port `8080`
-- PostgreSQL on port `5432`
-- Redis on port `6380`
+    </td>
+    <td width="50%">
 
-The app will create the database tables automatically when it starts.
+### ⏱️ Real-Time Telemetry & Grading
+Track candidate status (assigned, started, submitted), save intermediate question drafts, and auto-grade responses instantly.
 
-## Running locally
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
 
-If you already have the Docker services running, you can also run the API directly:
+### 📊 Exportable Telemetry CSVs
+Review quiz submissions, view detailed question-by-question scoring breakdowns, and export all results in CSV formats.
 
-```bash
-uvicorn main:app --reload
-```
+    </td>
+    <td width="50%">
 
-The app will be available at:
+### 🛡️ Authentication & Rate Limiting
+Secure employer/admin operations using HttpOnly cookie JWT tokens.
 
-- http://localhost:8080/
-- http://localhost:8080/docs
+    </td>
+  </tr>
+</table>
 
+---
 
-## Database setup
+## 🏗️ Tech Stack
 
-The project uses PostgreSQL and Redis.
+| Layer | Technology | Purpose |
+|-------|-----------|---------|
+| **Backend API** | [FastAPI](https://fastapi.tiangolo.com/) | High-performance asynchronous REST services |
+| **Frontend SPA** | [React](https://react.dev/) + [Vite](https://vite.dev/) | Premium glassmorphism single page interface |
+| **Database** | [PostgreSQL](https://www.postgresql.org/) | Structured persistence for users, tests, and submissions |
+| **Caching & Timers** | [Redis](https://redis.io/) | Real-time draft caching, rate limiting, and quiz timers |
+| **ORM** | [SQLAlchemy](https://www.sqlalchemy.org/) | Async database mapping & transaction management |
+| **Styling** | Vanilla CSS | Custom high-end animations, glassmorphic themes, and responsive layout |
 
-### PostgreSQL
+---
 
-- container name: `postgres_container`
-- default database: `seevees`
-- default user: `postgres`
-
-### Redis
-
-- container name: `redis_container`
-
-### Notes
-
-- The database schema is created automatically on startup through SQLAlchemy metadata.
-- If you need to change DB connection values, update the `.env` file before starting Docker Compose.
-
-## Data model
-
-The core models live under the models folder and are fairly simple. The schema is centered around employers creating tests, candidates being assigned to those tests, and submissions being stored once the assessment is completed.
+## 🗂️ Data Model
 
 ```text
 +------------------+        1      1..*        +------------------+
@@ -139,7 +143,6 @@ The core models live under the models folder and are fairly simple. The schema i
 | submitted_at     |
 +------------------+
 ```
-
 In plain terms:
 
 - one User can create many Tests
@@ -147,133 +150,77 @@ In plain terms:
 - one Test can have many TestAssignments
 - one TestAssignment can have one Submission
 - candidates are represented by their email address in assignments and submissions, not as separate User records
+---
 
-## API documentation
+## 🚀 Getting Started
 
-The project exposes a basic API structure under `/api/v1`.
+### 📋 Prerequisites
+Make sure you have:
+* Docker Desktop installed and running
+* Python 3.10+ (for local development)
+* Node.js v18+ (for frontend local environment)
 
-### Authentication
+### ⚙️ Quickstart (Docker Compose)
+1. Open the project root directory.
+2. Confirm your environment configuration file `.env` is present.
+3. Launch the containerized application:
+   ```bash
+   docker compose up --build
+   ```
+This automatically boots:
+- The FastAPI server on `http://localhost:8080` (with OpenAPI Swagger docs at `http://localhost:8080/docs`)
+- PostgreSQL on database port `5432`
+- Redis cache on port `6380`
 
-Base path:
+### 💻 Local Development Setup
+**Backend:**
+1. Install Python dependencies:
+   ```bash
+   pip install -r requirements.txt
+   ```
+2. Start the local development server:
+   ```bash
+   uvicorn main:app --reload
+   ```
 
-```text
-/api/v1/auth
-```
+**Frontend:**
+1. Navigate to the frontend directory:
+   ```bash
+   cd frontend
+   ```
+2. Install npm packages and start Vite:
+   ```bash
+   npm install
+   npm run dev
+   ```
 
-Endpoints:
+---
 
-- `POST /api/v1/auth/register`
-- `POST /api/v1/auth/login`
+## 🔌 API Reference
 
-Example register request:
+Detailed API endpoints can be found in our [API_DOCUMENTATION.md](API_DOCUMENTATION.md).
 
-```bash
-curl -X POST http://localhost:8080/api/v1/auth/register \
-  -H "Content-Type: application/json" \
-  -d '{
-    "email": "employer@example.com",
-    "password": "strongpassword",
-    "first_name": "Jane",
-    "last_name": "Doe",
-    "role": "EMPLOYER"
-  }'
-```
+### 📋 Core Route Categories
 
-Example login request:
+| Namespace | Base Path | Description |
+|-----------|-----------|-------------|
+| **Auth** | `/api/v1/auth` | User signup, session login, and rate-limited password resets |
+| **Employer** | `/api/v1/employer` | Test CRUD, shareable link configs, candidate CSV batch assignments |
+| **Assessment** | `/api/v1/assessment` | Candidate registration, draft saving, telemetry submission, and results |
+| **Admin** | `/api/v1/admin` | Platform-wide audit trails, all tests, and score tracking |
 
-```bash
-curl -X POST http://localhost:8080/api/v1/auth/login \
-  -H "Content-Type: application/json" \
-  -d '{
-    "email": "employer@example.com",
-    "password": "strongpassword"
-  }'
-```
+---
 
-### Employer endpoints
+## 📄 License
 
-Base path:
+This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for details.
 
-```text
-/api/v1/employer
-```
+---
 
-Common employer routes:
+<div align="center">
 
-- `POST /api/v1/employer/tests/create`
-- `POST /api/v1/employer/tests/assign`
-- `GET /api/v1/employer/tests`
-- `GET /api/v1/employer/tests/{test_id}`
-- `GET /api/v1/employer/tests/{test_id}/submissions`
-- `DELETE /api/v1/employer/tests/{test_id}`
-- `PATCH /api/v1/employer/tests/{test_id}/questions`
+<br/>
 
-Example create test request:
+**Designed & built with ⚡ for premium talent screening.**
 
-```bash
-curl -X POST http://localhost:8080/api/v1/employer/tests/create \
-  -H "Authorization: Bearer <token>" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "title": "Backend Assessment",
-    "duration_minutes": 45,
-    "pass_score": 70
-  }'
-```
-
-### Candidate assessment endpoints
-
-Base path:
-
-```text
-/api/v1/assessment
-```
-
-Routes:
-
-- `POST /api/v1/assessment/instructions`
-- `POST /api/v1/assessment/take`
-- `POST /api/v1/assessment/save-draft`
-- `POST /api/v1/assessment/submit`
-- `GET /api/v1/assessment/result/{submission_id}`
-
-Example take assessment request:
-
-```bash
-curl -X POST http://localhost:8080/api/v1/assessment/take \
-  -H "Content-Type: application/json" \
-  -d '{
-    "token": "<assignment-token>"
-  }'
-```
-
-### Admin endpoints
-
-Base path:
-
-```text
-/api/v1/admin
-```
-
-Routes:
-
-- `GET /api/v1/admin/tests`
-- `GET /api/v1/admin/submissions`
-
-## Notes for development
-
-- The app uses FastAPI and SQLAlchemy with async support.
-- The service is structured around routers, services, models, and shared utilities.
-- The startup flow creates database tables automatically and initializes Redis connectivity.
-
-## Troubleshooting
-
-If the app does not start:
-
-- check that Docker is running
-- confirm the `.env` file exists and has valid values
-- check the container logs with:
-
-```bash
-docker compose logs -f
-```
+</div>

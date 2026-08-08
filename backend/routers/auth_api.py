@@ -6,6 +6,7 @@ from typing import Optional
 import urllib.parse
 
 from common.api_response import generate_response, generate_error_response
+from common import shared
 from common.logger import logger
 from core.database import get_db
 from core.limiter import limiter
@@ -100,19 +101,34 @@ async def register(request: Request, payload: RegisterRequest, db: AsyncSession 
 
 
 @router.post("/login")
-async def login(request: LoginRequest, db: AsyncSession = Depends(get_db)):
+@limiter.limit("5/minute")
+async def login(request: Request, payload: LoginRequest, db: AsyncSession = Depends(get_db)):
     """
     Authenticate a user by email and password, returning an access token.
     """
+    redis_key_lock = f"lockout:{payload.email}"
+    redis_key_fail = f"failed_attempts:{payload.email}"
+
+    is_locked = await shared.redis_client.get(redis_key_lock)
+    if is_locked:
+        return generate_error_response(
+            exception_error="IP temporarily locked",
+            status_code=status.HTTP_423_LOCKED,
+            message="IP locked out due to multiple failed login attempts. Try again in 15 minutes."
+        )
+
     try:
         token_data = await authenticate_user(
             db=db,
-            email=request.email,
-            password=request.password
+            email=payload.email,
+            password=payload.password
         )
         access_token = token_data["access_token"]
         refresh_token = token_data["refresh_token"]
         
+        await shared.redis_client.delete(redis_key_fail)
+        await shared.redis_client.delete(redis_key_lock)
+
         entity = {"access_token": access_token, "token_type": "bearer"}
         response = generate_response(
             succeeded=True,
@@ -127,6 +143,13 @@ async def login(request: LoginRequest, db: AsyncSession = Depends(get_db)):
         )
         return response
     except Exception as e:
+        fails = await shared.redis_client.incr(redis_key_fail)
+        if fails == 1:
+            await shared.redis_client.expire(redis_key_fail, 900)
+        if fails >= 5:
+            await shared.redis_client.setex(redis_key_lock, 900, "1")
+            await shared.redis_client.delete(redis_key_fail)
+
         status_code = getattr(e, "status_code", 500)
         detail = getattr(e, "detail", str(e))
         logger.exception(f"An unexpected error occurred during user authentication: {detail}")

@@ -1,258 +1,356 @@
-# API Documentation
+# SeeVees API Documentation
 
-This file gives a simple reference for the main API routes in SeeVees, explaining their roles, inputs, and behaviors.
+This document provides a comprehensive specification of all endpoints available in the SeeVees assessment platform backend.
 
-## Base URL
+---
 
+## 🌐 Base URL
+All API paths listed below are relative to:
 ```text
-eg: http://seevees.api.com
+http://seevees.onrender.com
 ```
 
-## Authentication
+---
 
-Most employer and admin endpoints require a bearer token. Tokens are returned by the auth login and register endpoints.
+## 🔒 Authentication (`/api/v1/auth`)
 
-### Register
-Registers a new platform user with administrative or employer privileges. Candidate accounts do not exist on the platform.
+Most employer and admin endpoints require a JWT Bearer token passed in the `Authorization: Bearer <token>` header. Session tokens are managed securely on HTTPOnly cookies via `/refresh`.
 
-```http
-POST /api/v1/auth/register
-Content-Type: application/json
-```
+### 1. Register User
+Registers a new platform user with administrative or employer privileges. Candidates do not have accounts on the platform.
 
-Example body:
+* **Method/Path**: `POST /api/v1/auth/register`
+* **Rate Limit**: 5 requests per minute
+* **Request Body**:
+  ```json
+  {
+    "email": "employer@example.com",
+    "password": "strongpassword",
+    "first_name": "Jane",
+    "last_name": "Doe",
+    "role": "EMPLOYER"
+  }
+  ```
+* **Response**: Sets the `refresh_token` HTTPOnly cookie and returns the `access_token`.
+  ```json
+  {
+    "succeeded": true,
+    "entity": {
+      "access_token": "eyJhbGciOiJIUzI1...",
+      "token_type": "bearer"
+    },
+    "message": "User registered and logged in successfully"
+  }
+  ```
 
-```json
-{
-  "email": "employer@example.com",
-  "password": "strongpassword",
-  "first_name": "Jane",
-  "last_name": "Doe",
-  "role": "EMPLOYER"
-}
-```
+### 2. Login User
+Authenticates an existing user and sets session cookies.
 
-### Login
-Authenticates an existing user and returns a temporary JWT access token required for subsequent authorized calls.
+* **Method/Path**: `POST /api/v1/auth/login`
+* **Request Body**:
+  ```json
+  {
+    "email": "employer@example.com",
+    "password": "strongpassword"
+  }
+  ```
+* **Response**: Sets `refresh_token` HTTPOnly cookie and returns `access_token`.
+  ```json
+  {
+    "succeeded": true,
+    "entity": {
+      "access_token": "eyJhbGciOiJIUzI1...",
+      "token_type": "bearer"
+    },
+    "message": "User authenticated successfully"
+  }
+  ```
 
-```http
-POST /api/v1/auth/login
-Content-Type: application/json
-```
+### 3. Refresh Session
+Restores active user sessions using the stored HTTPOnly cookie.
 
-Example body:
+* **Method/Path**: `POST /api/v1/auth/refresh`
+* **Request Headers/Cookies**: Requires the `refresh_token` cookie.
+* **Response**: Rotates refresh tokens and returns a fresh access token.
 
-```json
-{
-  "email": "employer@example.com",
-  "password": "strongpassword"
-}
-```
+### 4. Logout User
+Clears the active session token inside Redis and deletes cookies.
 
-## Employer routes
+* **Method/Path**: `POST /api/v1/auth/logout`
+* **Response**: Clears session credentials.
 
-### Create test
-Creates a new test profile record. This defines core constraints such as test duration limits and passing scores.
+### 5. Forgot Password Request
+Triggers an automated password reset process. Generates a temporary access password and emails the reset link.
 
-```http
-POST /api/v1/employer/tests/create
-Authorization: Bearer <token>
-Content-Type: application/json
-```
+* **Method/Path**: `POST /api/v1/auth/forgot-password`
+* **Request Body**:
+  ```json
+  {
+    "email": "employer@example.com"
+  }
+  ```
 
-Example body:
+### 6. Process Password Reset
+Land page endpoint for password resets. Hashes the temporary password, logs the user in, and redirects to the dashboard.
 
-```json
-{
-  "title": "Backend Assessment",
-  "duration_minutes": 45,
-  "pass_score": 70
-}
-```
+* **Method/Path**: `GET /api/v1/auth/reset-password`
+* **Query Parameters**: `token` (string)
+* **Response**: Redirects to dashboard (`/`) or to login page with query string error parameters.
 
-### Assign test to candidate
-Creates a unique, temporary assessment assignment token linked to a candidate's email. Triggers a background process that emails the candidate an invitation with their unique link.
+---
 
-```http
-POST /api/v1/employer/tests/assign
-Authorization: Bearer <token>
-Content-Type: application/json
-```
+## 👤 User Profile Endpoints (`/api/v1/users`)
 
-Example body:
+### 1. Retrieve Profile Details
+Fetches active user details.
 
-```json
-{
-  "test_id": 1,
-  "candidate_email": "candidate@example.com",
-  "expires_in_hours": 48
-}
-```
+* **Method/Path**: `GET /api/v1/users/profile`
+* **Authentication**: Bearer Token required.
 
-### List employer tests
-Retrieves a paginated list of all test profiles created by the authenticated employer.
+### 2. Update Profile Details
+Partially updates user details or modifies their password.
 
-```http
-GET /api/v1/employer/tests
-Authorization: Bearer <token>
-```
+* **Method/Path**: `PATCH /api/v1/users/profile`
+* **Authentication**: Bearer Token required.
+* **Request Body**:
+  ```json
+  {
+    "first_name": "Jane",
+    "last_name": "Smith",
+    "username": "janesmith",
+    "password": "newsecurepassword",
+    "old_password": "oldpassword"
+  }
+  ```
 
-### Get one test
-Retrieves a detailed view of a specific test profile (including questions) owned by the authenticated employer.
+---
 
-```http
-GET /api/v1/employer/tests/{test_id}
-Authorization: Bearer <token>
-```
+## 🏢 Employer Endpoints (`/api/v1/employer`)
 
-### Get submissions for one test
-Fetches a paginated summary of all candidate scores and submissions associated with a specific test profile.
+All employer routes require Bearer Token authorization and require the user to have the `EMPLOYER` role.
 
-```http
-GET /api/v1/employer/tests/{test_id}/submissions
-Authorization: Bearer <token>
-```
+### 1. Create Test Profile
+Creates a new test container specifying duration constraints and passing parameters.
 
-Query params:
+* **Method/Path**: `POST /api/v1/employer/tests/create`
+* **Request Body**:
+  ```json
+  {
+    "title": "Backend Engineering Assessment",
+    "duration_minutes": 60,
+    "pass_score": 75
+  }
+  ```
 
-- `start` (optional, default `0`)
-- `limit` (optional, default `10`)
+### 2. Update Test Questions
+Overwrites or populates questions (MCQ or Coding) inside an active test profile.
 
-### Update test questions
-Overwrites or inserts questions (multiple choice or coding) associated with an active test.
-
-```http
-PATCH /api/v1/employer/tests/{test_id}/questions
-Authorization: Bearer <token>
-Content-Type: application/json
-```
-
-Example body:
-
-```json
-{
-  "questions": [
-    {
-      "type": "MCQ",
-      "content": "Which option is correct?",
-      "correct_answer": "A",
-      "points": 10,
-      "options": {
-        "A": "Option A",
-        "B": "Option B"
+* **Method/Path**: `PATCH /api/v1/employer/tests/{test_id}/questions`
+* **Request Body**:
+  ```json
+  {
+    "questions": [
+      {
+        "type": "MCQ",
+        "content": "What is the output of print(2**3)?",
+        "correct_answer": "B",
+        "points": 5,
+        "options": {
+          "A": "6",
+          "B": "8",
+          "C": "9"
+        }
       }
+    ]
+  }
+  ```
+
+### 3. Update Test Metadata
+Updates the test title.
+
+* **Method/Path**: `PATCH /api/v1/employer/tests/{test_id}/metadata`
+* **Request Body**:
+  ```json
+  {
+    "title": "Advanced Python Quiz"
+  }
+  ```
+
+### 4. Duplicate Test
+Duplicates an existing test (including all questions) to a new test profile.
+
+* **Method/Path**: `POST /api/v1/employer/tests/{test_id}/duplicate`
+
+### 5. Delete Test
+Soft-deletes a test and voids any active/pending tokens.
+
+* **Method/Path**: `DELETE /api/v1/employer/tests/{test_id}`
+
+### 6. Assign Test to Candidate
+Manually assigns a candidate by email and sends an invitation.
+
+* **Method/Path**: `POST /api/v1/employer/tests/assign`
+* **Request Body**:
+  ```json
+  {
+    "test_id": 1,
+    "candidate_email": "candidate@example.com",
+    "expires_in_hours": 48
+  }
+  ```
+
+### 7. Bulk Assign Candidates (CSV File)
+Processes a CSV file containing an `email` column to batch assign candidates.
+
+* **Method/Path**: `POST /api/v1/employer/tests/{test_id}/assign/bulk`
+* **Request Payload**: Multipart Form-data (`file`: CSV file up to 2MB).
+
+### 8. Generate Shareable Link
+Generates signed cryptographic parameters for stateless candidate self-registration links.
+
+* **Method/Path**: `POST /api/v1/employer/tests/share-link`
+* **Request Body**:
+  ```json
+  {
+    "test_id": 1,
+    "expires_at": "2026-08-09T12:00:00Z",
+    "password": "optionalpassword"
+  }
+  ```
+* **Response**:
+  ```json
+  {
+    "succeeded": true,
+    "entity": {
+      "expires_at": "2026-08-09T12:00:00Z",
+      "password_required": true,
+      "pwd_hash": "$2b$12$...",
+      "signature": "hexsignature"
     }
-  ]
-}
-```
-
-### Delete test
-Soft-deletes a test by marking it as deleted and invalidates all pending candidate assignment tokens.
-
-```http
-DELETE /api/v1/employer/tests/{test_id}
-Authorization: Bearer <token>
-```
-
-## Candidate assessment routes
-*Note: No authentication headers are required for candidate routes (the assignment token acts as the access credential), with the exception of the `/save-draft` endpoint which requires a valid Bearer token.*
-
-### Get instructions
-Loads test metadata (test title, duration, deadline, candidate email) using the unique token. Allows the client to show instructions before starting the test timer.
-
-```http
-POST /api/v1/assessment/instructions
-Content-Type: application/json
-```
-
-Example body:
-
-```json
-{
-  "token": "<assignment-token>"
-}
-```
-
-### Take assessment
-Begins the test session. It marks the assignment status as `STARTED`, initializes the session timer in Redis, and returns the questions (with answers/test cases stripped out to prevent cheating).
-
-```http
-POST /api/v1/assessment/take
-Content-Type: application/json
-```
-
-Example body:
-
-```json
-{
-  "token": "<assignment-token>"
-}
-```
-
-### Save progress draft
-Saves the candidate's intermediate answers to the Redis cache. Protects against browser crashes or network drops.
-
-This endpoint requires user authentication and is rate-limited to a maximum of 1 request per 10 seconds.
-
-```http
-POST /api/v1/assessment/save-draft
-x-api-key: <api-key>
-Content-Type: application/json
-```
-
-Example body:
-
-```json
-{
-  "token": "<assignment-token>",
-  "answers": {
-    "q1": "B",
-    "q2": "Draft text content"
   }
-}
-```
+  ```
 
-### Submit assessment
-Finalizes and grades the assessment. Calculates scores, inserts a graded `Submission` record, marks the assignment as `SUBMITTED`, clears draft telemetry. Sends a permanent results link email to the candidate in the background.
+### 9. List Employer Tests
+Fetches a paginated list of all active tests owned by the employer.
 
-```http
-POST /api/v1/assessment/submit
-Content-Type: application/json
-```
+* **Method/Path**: `GET /api/v1/employer/tests`
 
-Example body:
+### 10. Get Single Test Profile
+Retrieves detailed information (including structured questions) for a single test.
 
-```json
-{
-  "token": "<assignment-token>",
-  "answers": {
-    "q1": "B",
-    "q2": "Python"
+* **Method/Path**: `GET /api/v1/employer/tests/{test_id}`
+
+### 11. Get Test Submissions
+Fetches all candidate submissions and scoring records for a specific test.
+
+* **Method/Path**: `GET /api/v1/employer/tests/{test_id}/submissions`
+
+### 12. Export Submissions to CSV
+Downloads all candidate results for a specific test in CSV format.
+
+* **Method/Path**: `GET /api/v1/employer/tests/{test_id}/submissions/export`
+* **Response**: Returns a downloadable file with media type `text/csv`.
+
+---
+
+## 📝 Candidate Assessment Endpoints (`/api/v1/assessment`)
+
+Candidate endpoints do not require Bearer token authentication headers. Access authentication is fully authenticated via unique query tokens.
+
+### 1. Claim Shareable Link
+Registers a candidate via signed shareable link metadata.
+
+* **Method/Path**: `POST /api/v1/assessment/claim`
+* **Request Body**:
+  ```json
+  {
+    "test_id": 1,
+    "email": "candidate@example.com",
+    "password": "optionalpassword",
+    "expires_at": "2026-08-09T12:00:00Z",
+    "signature": "hexsignature",
+    "pwd_hash": "$2b$12$..."
   }
-}
-```
+  ```
 
-### View submission result
-Retrieves the final score and question-by-question scoring breakdown. This is a public view accessible by anyone with the submission UUID (e.g. from the emailed link).
+### 2. Get Instructions
+Verifies assignment token eligibility and loads basic instructions.
 
-```http
-GET /api/v1/assessment/result/{submission_id}
-```
+* **Method/Path**: `POST /api/v1/assessment/instructions`
+* **Request Body**:
+  ```json
+  {
+    "token": "assignment_token_here"
+  }
+  ```
 
-## Admin routes
+### 3. Take Assessment
+Starts the quiz timer in Redis, updates status to `STARTED`, and serves test questions (stripping out grading cases and answers).
 
-### List all tests
-Retrieves a paginated list of all test profiles created across the entire platform.
+* **Method/Path**: `POST /api/v1/assessment/take`
+* **Request Body**:
+  ```json
+  {
+    "token": "assignment_token_here"
+  }
+  ```
 
-```http
-GET /api/v1/admin/tests
-Authorization: Bearer <token>
-```
+### 4. Save Progress Draft
+Caches candidate answers in Redis. Rate limited to 1 request per 10 seconds.
 
-### List all submissions
-Retrieves a paginated list of all candidate test submissions recorded across the entire platform.
+* **Method/Path**: `POST /api/v1/assessment/save-draft`
+* **Request Body**:
+  ```json
+  {
+    "token": "assignment_token_here",
+    "answers": {
+      "q_id_1": "answer_text"
+    }
+  }
+  ```
 
-```http
-GET /api/v1/admin/submissions
-Authorization: Bearer <token>
-```
+### 5. Submit Assessment
+Scores answers, saves a permanent `Submission` record, and marks the assignment status as `SUBMITTED`.
+
+* **Method/Path**: `POST /api/v1/assessment/submit`
+* **Request Body**:
+  ```json
+  {
+    "token": "assignment_token_here",
+    "answers": {
+      "q_id_1": "B"
+    }
+  }
+  ```
+
+### 6. View Assessment Result
+Retrieves final scoring details and breakdown of answers. Accessible by anyone holding the submission ID (e.g. from invitation email link).
+
+* **Method/Path**: `GET /api/v1/assessment/result/{submission_id}`
+
+---
+
+## 👑 Admin Endpoints (`/api/v1/admin`)
+
+All admin routes require Bearer Token authorization and require the user to have the `ADMIN` role.
+
+### 1. List All Tests
+Lists every test created across all employers on the platform.
+
+* **Method/Path**: `GET /api/v1/admin/tests`
+
+### 2. List All Submissions
+Lists every candidate submission recorded across the entire platform.
+
+* **Method/Path**: `GET /api/v1/admin/submissions`
+
+### 3. Promote User to Admin
+Promotes an existing user account to an admin profile.
+
+* **Method/Path**: `POST /api/v1/admin/users/promote-admin`
+* **Request Body**:
+  ```json
+  {
+    "email": "user@example.com"
+  }
+  ```
