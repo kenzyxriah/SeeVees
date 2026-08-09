@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime, timezone
 from typing import Optional
 from fastapi import APIRouter, Depends, BackgroundTasks, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -6,10 +7,11 @@ from pydantic import BaseModel, Field
 
 from common.api_response import generate_response, generate_error_response, generate_route_error_response
 from common.logger import logger
+from common import shared
 from core.database import get_db
-from core.auth import verify_api_key
 from core.limiter import limiter
 from services.candidate_service import (
+    ensure_valid_token,
     get_assessment_instructions,
     get_assigned_test_by_token,
     save_assessment_draft,
@@ -114,6 +116,9 @@ async def take_assessment(
     """
     try:
         test_data = await get_assigned_test_by_token(db=db, token=request.token)
+        expires_at = test_data["expires_at"]
+        ex = max(60, int((expires_at - datetime.now(timezone.utc)).total_seconds()))
+        await shared.redis_client.set(f"test_token:{request.token}", "1", ex=ex)
         return generate_response(entity=test_data, message="Assessment retrieved successfully")
     except Exception as e:
         logger.exception("Failed to retrieve assessment")
@@ -124,14 +129,13 @@ async def take_assessment(
 
 @router.post("/save-draft")
 async def save_draft(
-    request: Request,
     payload: SaveDraftRequest,
-    api_key: str = Depends(verify_api_key),
 ):
     """
     Save progress draft for questions.
     """
     try:
+        await ensure_valid_token(payload.token)
         await save_assessment_draft(token=payload.token, answers=payload.answers)
         return generate_response(entity=None, message="Draft saved successfully")
     except Exception as e:

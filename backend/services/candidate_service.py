@@ -14,6 +14,28 @@ from services.grading_service import grade_submission
 from common import shared
 
 
+async def ensure_valid_token(token: str) -> None:
+    """
+    Verify a candidate's assignment token is currently active.
+    Relies on the Redis test_token marker set at that point.
+
+    Args:
+        token (str): Unique candidate assignment access token.
+
+    Raises:
+        HTTPException 401: If the token is not cached (invalid or wrong token).
+    """
+    try:
+        cached = await shared.redis_client.get(f"test_token:{token}")
+    except Exception as e:
+        logger.exception(f"Failed to read Redis token cache for token {token}")
+        cached = None
+
+    if not cached:
+        raise HTTPException(status_code=401, detail="Invalid or wrong token")
+
+
+
 async def get_assessment_instructions(db: AsyncSession, token: str) -> dict[str, Any]:
     """
     Retrieve assessment details (title, duration, candidate information) before the test starts.
