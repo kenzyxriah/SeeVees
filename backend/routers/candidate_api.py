@@ -78,7 +78,6 @@ async def fetch_instructions(
 @router.post("/claim")
 async def claim_share_link(
     payload: ClaimShareLinkRequest,
-    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db)
 ):
     """
@@ -92,8 +91,7 @@ async def claim_share_link(
             password=payload.password,
             expires_at_str=payload.expires_at,
             signature=payload.signature,
-            pwd_hash=payload.pwd_hash,
-            background_tasks=background_tasks
+            pwd_hash=payload.pwd_hash
         )
         return generate_response(
             entity=registration_result,
