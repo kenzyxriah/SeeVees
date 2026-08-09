@@ -17,8 +17,8 @@ from services.candidate_service import (
     save_assessment_draft,
     submit_test_answers,
     get_candidate_submission_result,
+    verify_share_link
 )
-from services.employer_service import verify_share_link
 from services.email_service import send_submission_result_email
 
 router = APIRouter(prefix="/api/v1/assessment", tags=["Assessment"])
@@ -73,6 +73,8 @@ async def fetch_instructions(
         logger.exception("Failed to retrieve instructions")
         return generate_route_error_response(route_label="Error retrieving assessment instructions", exc=e,
             fallback_message="Could not retrieve assessment instructions.",
+            allowed_details=["Invalid assessment token", "Assessment link has expired",
+                                        "This assessment has already been submitted"]
         )
 
 @router.post("/claim")
@@ -101,6 +103,9 @@ async def claim_share_link(
         logger.exception("Failed to claim share link")
         return generate_route_error_response(route_label="Error claiming share link", exc=e,
             fallback_message="Could not claim share link.",
+            allowed_details=["The registration link is invalid or has been modified", "The registration link has expired",
+                             "Invalid test password", "The requested test does not exist"
+                             ]
         )
 
 
@@ -122,6 +127,8 @@ async def take_assessment(
         logger.exception("Failed to retrieve assessment")
         return generate_route_error_response(route_label="Error retrieving assessment",exc=e,
             fallback_message="Could not retrieve assessment.",
+            allowed_details=["Invalid assessment token", "Assessment link has expired",
+                            "This assessment has already been submitted", "Failed to initialize test session"]
         )
 
 
@@ -140,6 +147,8 @@ async def save_draft(
         logger.exception("Failed to save draft")
         return generate_route_error_response(route_label="Error saving draft",exc=e,
             fallback_message="Could not save draft.",
+            allowed_details=["Assessment time has expired","Active test session not found or expired"
+                             "Assessment has already been submitted. Multiple submissions are prohibited."]
         )
 
 
@@ -180,6 +189,8 @@ async def submit_assessment(
         logger.exception("Failed to submit assessment")
         return generate_route_error_response(route_label="Error submitting assessment",exc=e,
             fallback_message="Could not submit assessment.",
+            allowed_details=["Assessment link has expired","Invalid assessment token"
+                             "Assessment has already been submitted. Multiple submissions are prohibited."]
         )
 
 
@@ -198,5 +209,6 @@ async def get_assessment_result(
         logger.exception("Failed to retrieve submission result")
         return generate_route_error_response(route_label="Error retrieving submission result",exc=e,
             fallback_message="Could not retrieve submission result.",
+            allowed_details=["Submission not found"]
         )
 

@@ -43,6 +43,7 @@ async def view_profile(
         logger.exception("An unexpected error occurred while fetching user profile")
         return generate_route_error_response(route_label="Error fetching user profile", exc=e,
             fallback_message="Could not retrieve user profile.",
+            allowed_details=["User profile not found"]
         )
 
 
@@ -74,4 +75,5 @@ async def patch_profile(
         logger.exception("An unexpected error occurred while updating user profile")
         return generate_route_error_response(route_label="Error updating user profile", exc=e,
             fallback_message="Could not update user profile.",
+            allowed_details=["User profile not found", "Username already taken", "Invalid old password."]
         )

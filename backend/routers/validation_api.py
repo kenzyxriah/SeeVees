@@ -47,12 +47,17 @@ async def run_code(request: Request, payload: RunCodeRequest):
     """
     Execute a candidate's Python snippet
     """
+    result = None
     try:
         await ensure_valid_token(payload.token)
         result = ast_run(payload.code)
         return generate_response(entity=result, message="Code executed successfully")
     except Exception as e:
         logger.exception("Failed to run code snippet")
+        if isinstance(result, dict) and result["stdout"] == "blocked":
+            fallback_message = "Code attempt blocked"
+        else: 
+            fallback_message = "Could not run code snippet."
         return generate_route_error_response(route_label="Error running code", exc=e,
-            fallback_message="Could not run code snippet.",
+            fallback_message=fallback_message,
         )

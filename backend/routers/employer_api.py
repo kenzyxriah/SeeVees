@@ -148,6 +148,7 @@ async def duplicate_candidate_test(
         logger.exception("Cannot duplicate test")
         return generate_route_error_response(route_label="Error duplicating test", exc=e,
             fallback_message="Could not duplicate test.",
+            allowed_details=["Test not found or you do not have permission to access it."]
         )
 
 
@@ -229,6 +230,7 @@ async def assign_test(
         logger.exception("Cannot assign test to candidate")
         return generate_route_error_response(route_label="Error assigning test", exc=e,
             fallback_message="Could not assign test.",
+            allowed_details=["Test not found", "Access denied: You are not the creator of this test"]
         )
 
 
@@ -273,6 +275,7 @@ async def fetch_test_for_employer(
         logger.exception("Cannot retrieve employer test")
         return generate_route_error_response(route_label="Error retrieving employer test", exc=e,
             fallback_message="Could not retrieve test.",
+            allowed_details=["Test not found", "Access denied: You are not the creator of this test"]
         )
 
 
@@ -306,6 +309,7 @@ async def fetch_test_submissions_for_employer(
         logger.exception("Cannot retrieve test submissions")
         return generate_route_error_response(route_label="Error retrieving test submissions", exc=e,
             fallback_message="Could not retrieve submissions.",
+            allowed_details=["Test not found", "Access denied: You are not the creator of this test"]
         )
 
 
@@ -329,6 +333,7 @@ async def fetch_submission_for_employer(
         logger.exception("Cannot retrieve submission")
         return generate_route_error_response(route_label="Error retrieving submission", exc=e,
             fallback_message="Could not retrieve submission.",
+            allowed_details=["Submission not found", "Access denied: You are not authorized to view this submission"]
         )
 
 
@@ -358,6 +363,7 @@ async def update_employer_test_questions(
         logger.exception("Cannot update employer test questions")
         return generate_route_error_response(route_label="Error updating test questions", exc=e,
             fallback_message="Could not update questions.",
+            allowed_details=["Test not found", "Access denied: You are not the creator of this test"]
         )
 
 
@@ -378,6 +384,7 @@ async def delete_employer_test(
         logger.exception("Cannot delete employer test")
         return generate_route_error_response(route_label="Error deleting test", exc=e,
             fallback_message="Could not delete test.",
+            allowed_details=["Test not found", "Access denied: You are not the creator of this test"]
         )
 
 
@@ -413,6 +420,7 @@ async def export_submissions(
         logger.exception("Failed to export submissions")
         return generate_route_error_response(route_label="Error exporting submissions",exc=e,
             fallback_message="Could not export submissions.",
+            allowed_details=["Test not found", "Access denied: You are not the creator of this test"]
         )
 
 
@@ -449,6 +457,7 @@ async def bulk_assign_candidates(
         logger.exception("Failed to bulk assign candidates")
         return generate_route_error_response(route_label="Error bulk assigning candidates", exc=e,
             fallback_message="Could not bulk assign candidates.",
+            allowed_details=["CSV must contain an 'email' column", "Test not found", "Access denied: You are not the creator of this test"]
         )
 
 
@@ -480,6 +489,7 @@ async def generate_test_share_link(
         logger.exception("Failed to generate share link")
         return generate_route_error_response(route_label="Error generating share link", exc=e,
             fallback_message="Could not generate share link.",
+            allowed_details=["Test not found", "Access denied: You are not the creator of this test"]
         )
 
 
