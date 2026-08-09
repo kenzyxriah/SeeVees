@@ -3,6 +3,13 @@ from common.logger import logger
 from models.question import Question, QuestionTypeEnum
 from lib.ast_check import run as ast_run
 
+
+def strip_surrounding_quotes(value: str) -> str:
+    value = value.strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in {'"', "'"}:
+        value = value[1:-1]
+    return value
+
 async def grade_submission(
     questions: list[Question],
     candidate_answers: dict[str, Any],
@@ -48,7 +55,7 @@ async def grade_submission(
             returncode = result.get("returncode")
                 
             stdout_stripped = str(stdout).strip() if stdout is not None else ""
-            expected_stripped = str(question.correct_answer).strip()
+            expected_stripped = strip_surrounding_quotes(str(question.correct_answer))
             
             if stdout_stripped == expected_stripped:
                 is_correct = True

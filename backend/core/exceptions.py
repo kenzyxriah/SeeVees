@@ -14,7 +14,7 @@ ERROR_MESSAGE_MAP = {
     status.HTTP_401_UNAUTHORIZED: "Authentication required",
     status.HTTP_403_FORBIDDEN: "You do not have permission to perform this action",
     status.HTTP_404_NOT_FOUND: "Resource not found",
-    status.HTTP_422_UNPROCESSABLE_ENTITY: "Invalid request payload",
+    status.HTTP_422_UNPROCESSABLE_CONTENT: "Invalid request payload",
     status.HTTP_429_TOO_MANY_REQUESTS: "Too many requests. Please try again later",
     status.HTTP_500_INTERNAL_SERVER_ERROR: "Internal server error",
 }
@@ -40,7 +40,7 @@ async def global_exception_handler(request: Request, exc: Exception):
         error_message = str(exc.detail) if hasattr(exc, "detail") else str(exc)
         detail_msg = ERROR_MESSAGE_MAP.get(status_code, detail_msg)
     elif isinstance(exc, RequestValidationError):
-        status_code = status.HTTP_422_UNPROCESSABLE_ENTITY
+        status_code = status.HTTP_422_UNPROCESSABLE_CONTENT
         error_message = str(jsonable_encoder(exc.errors()))
         detail_msg = ERROR_MESSAGE_MAP[status_code]
 
