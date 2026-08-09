@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import api from '../utils/api';
 import { getErrorMessage } from '../utils/errors';
+import MarkdownContent from './MarkdownContent';
 
 export default function ResultsView({ submissionId: initialSubmissionId }) {
   const [submissionId, setSubmissionId] = useState(initialSubmissionId || '');
@@ -79,7 +80,9 @@ export default function ResultsView({ submissionId: initialSubmissionId }) {
                     </span>
                   </div>
 
-                  <p style={{ margin: '0 0 1rem 0', whiteSpace: 'pre-wrap', fontWeight: 600 }}>{q.content}</p>
+                  <div style={{ margin: '0 0 1rem 0', fontWeight: 600 }}>
+                    <MarkdownContent content={q.content} />
+                  </div>
 
                   {q.type === 'MCQ' ? (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>

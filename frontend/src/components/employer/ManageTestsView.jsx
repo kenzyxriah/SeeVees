@@ -3,6 +3,7 @@ import api from '../../utils/api';
 import { getErrorMessage } from '../../utils/errors';
 import ConfirmModal from '../ConfirmModal';
 import EditTestQuestionsView from './EditTestQuestionsView';
+import MarkdownContent from '../MarkdownContent';
 
 export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreTests, loadingMoreTests }) {
   const [panel, setPanel] = useState('list');
@@ -1075,7 +1076,9 @@ export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreT
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-muted)' }}>Q{idx + 1}  ·  {q.type}  ·  {q.points} pts</span>
                       </div>
-                      <p style={{ fontSize: '0.95rem', whiteSpace: 'pre-wrap' }}>{q.content}</p>
+                      <div style={{ fontSize: '0.95rem' }}>
+                        <MarkdownContent content={q.content} />
+                      </div>
                       {q.type === 'MCQ' && q.options && (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
                           {Object.entries(q.options).sort().map(([key, val]) => (
@@ -1145,7 +1148,7 @@ export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreT
                       {info.points_earned}/{info.points_possible} pts  ·  {info.is_correct ? '✓ Correct' : '✗ Wrong'}
                     </span>
                   </div>
-                  {question && <p style={{ fontSize: '0.95rem', whiteSpace: 'pre-wrap', fontWeight: '500', marginBottom: '0.5rem' }}>{question.content}</p>}
+                  {question && <div style={{ fontSize: '0.95rem', fontWeight: '500', marginBottom: '0.5rem' }}><MarkdownContent content={question.content} /></div>}
                   
                   {/* MCQ Options with highlight */}
                   {question && info.type === 'MCQ' && question.options && (

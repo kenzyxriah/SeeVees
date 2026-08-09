@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import api from '../../utils/api';
 import { getErrorMessage } from '../../utils/errors';
 import ConfirmModal from '../ConfirmModal';
+import MarkdownContent from '../MarkdownContent';
 
 export default function CreateTestView({ onSuccess }) {
   const [title, setTitle] = useState('');
@@ -228,6 +229,12 @@ export default function CreateTestView({ onSuccess }) {
                 <div>
                   <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.85rem' }}>Content</label>
                   <textarea className="input-field" required value={q.content} onChange={(e) => updateQuestionField(q.id, 'content', e.target.value)} />
+                  <div style={{ marginTop: '0.5rem' }}>
+                    <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '0.35rem', fontWeight: 600 }}>Preview</div>
+                    <div className="flat-card" style={{ padding: '1rem', minHeight: '40px', background: '#fafafa' }}>
+                      <MarkdownContent content={q.content} />
+                    </div>
+                  </div>
                 </div>
                 <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
                   {q.type !== 'MCQ' && (

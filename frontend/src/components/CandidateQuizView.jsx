@@ -3,6 +3,7 @@ import api from '../utils/api';
 import { getErrorMessage } from '../utils/errors';
 import ConfirmModal from './ConfirmModal';
 import ResultsView from './ResultsView';
+import MarkdownContent from './MarkdownContent';
 
 const X_API_KEY = 'seevees_secret_api_key_999';
 
@@ -282,7 +283,9 @@ export default function CandidateQuizView({ token }) {
             <span className="badge badge-success">{currentQuestion.points} Points</span>
           </div>
 
-          <p style={{ fontSize: '1.1rem', whiteSpace: 'pre-wrap' }}>{currentQuestion.content}</p>
+          <div style={{ fontSize: '1.1rem' }}>
+            <MarkdownContent content={currentQuestion.content} />
+          </div>
 
           {currentQuestion.type === 'MCQ' ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', marginTop: '1rem' }}>
