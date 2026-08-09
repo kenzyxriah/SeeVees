@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, BackgroundTasks, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 from pydantic import BaseModel, Field
 
-from common.api_response import generate_response, generate_error_response
+from common.api_response import generate_response, generate_error_response, generate_route_error_response
 from common.logger import logger
 from core.database import get_db
 from core.auth import verify_api_key
@@ -69,13 +69,9 @@ async def fetch_instructions(
         data = await get_assessment_instructions(db=db, token=request.token)
         return generate_response(entity=data, message="Instructions retrieved successfully")
     except Exception as e:
-        status_code = getattr(e, "status_code", 500)
-        detail = getattr(e, "detail", str(e))
-        logger.exception(f"Failed to retrieve instructions for {request.token}: {detail}")
-        return generate_error_response(
-            exception_error=detail,
-            status_code=status_code,
-            message=detail
+        logger.exception("Failed to retrieve instructions")
+        return generate_route_error_response(route_label="Error retrieving assessment instructions", exc=e,
+            fallback_message="Could not retrieve assessment instructions.",
         )
 
 @router.post("/claim")
@@ -103,13 +99,9 @@ async def claim_share_link(
             message="Share link claimed successfully"
         )
     except Exception as e:
-        status_code = getattr(e, "status_code", 500)
-        detail = getattr(e, "detail", str(e))
-        logger.exception(f"Failed to claim share link for test {payload.test_id}: {detail}")
-        return generate_error_response(
-            exception_error=detail,
-            status_code=status_code,
-            message=detail
+        logger.exception("Failed to claim share link")
+        return generate_route_error_response(route_label="Error claiming share link", exc=e,
+            fallback_message="Could not claim share link.",
         )
 
 
@@ -125,13 +117,9 @@ async def take_assessment(
         test_data = await get_assigned_test_by_token(db=db, token=request.token)
         return generate_response(entity=test_data, message="Assessment retrieved successfully")
     except Exception as e:
-        status_code = getattr(e, "status_code", 500)
-        detail = getattr(e, "detail", str(e))
-        logger.exception(f"Failed to retrieve assessment for {request.token}: {detail}")
-        return generate_error_response(
-            exception_error=detail,
-            status_code=status_code,
-            message=detail
+        logger.exception("Failed to retrieve assessment")
+        return generate_route_error_response(route_label="Error retrieving assessment",exc=e,
+            fallback_message="Could not retrieve assessment.",
         )
 
 
@@ -148,13 +136,9 @@ async def save_draft(
         await save_assessment_draft(token=payload.token, answers=payload.answers)
         return generate_response(entity=None, message="Draft saved successfully")
     except Exception as e:
-        status_code = getattr(e, "status_code", 500)
-        detail = getattr(e, "detail", str(e))
-        logger.exception(f"Failed to save draft for {payload.token}: {detail}")
-        return generate_error_response(
-            exception_error=detail,
-            status_code=status_code,
-            message=detail
+        logger.exception("Failed to save draft")
+        return generate_route_error_response(route_label="Error saving draft",exc=e,
+            fallback_message="Could not save draft.",
         )
 
 
@@ -192,13 +176,9 @@ async def submit_assessment(
             message="Assessment submitted successfully"
         )
     except Exception as e:
-        status_code = getattr(e, "status_code", 500)
-        detail = getattr(e, "detail", str(e))
-        logger.exception(f"Failed to submit assessment for {request.token}: {detail}")
-        return generate_error_response(
-            exception_error=detail,
-            status_code=status_code,
-            message=detail
+        logger.exception("Failed to submit assessment")
+        return generate_route_error_response(route_label="Error submitting assessment",exc=e,
+            fallback_message="Could not submit assessment.",
         )
 
 
@@ -214,26 +194,11 @@ async def get_assessment_result(
         submission = await get_candidate_submission_result(db=db, submission_id=submission_id)
         return generate_response(entity=submission, message="Submission result retrieved successfully")
     except Exception as e:
-        status_code = getattr(e, "status_code", 500)
-        detail = getattr(e, "detail", str(e))
-        logger.exception(f"Failed to retrieve submission result for {submission_id}: {detail}")
-        return generate_error_response(
-            exception_error=detail,
-            status_code=status_code,
-            message=detail
+        logger.exception("Failed to retrieve submission result")
+        return generate_route_error_response(route_label="Error retrieving submission result",exc=e,
+            fallback_message="Could not retrieve submission result.",
         )
 
-
-class ClaimShareLinkRequest(BaseModel):
-    test_id: int
-    email: str
-    password: Optional[str] = None
-    expires_at: str
-    signature: str
-    pwd_hash: Optional[str] = None
-
-    class Config:
-        extra = "forbid"
 
 
 @router.post("/claim")
@@ -256,7 +221,6 @@ async def claim_share_link(
             pwd_hash=payload.pwd_hash
         )
         
-        # Queue invitation email in background if it's a new assignment
         if not registration_result["already_assigned"]:
             access_link = f"{BASE_URL}/#/assessment/take?token={registration_result['token']}"
             background_tasks.add_task(
@@ -272,12 +236,8 @@ async def claim_share_link(
             message="Share link claimed successfully"
         )
     except Exception as e:
-        status_code = getattr(e, "status_code", 500)
-        detail = getattr(e, "detail", str(e))
-        logger.exception(f"Failed to claim share link for test {payload.test_id}: {detail}")
-        return generate_error_response(
-            exception_error=detail,
-            status_code=status_code,
-            message=detail
+        logger.exception("Failed to claim share link")
+        return generate_route_error_response(route_label="Error claiming share link",exc=e,
+            fallback_message="Could not claim share link.",
         )
 

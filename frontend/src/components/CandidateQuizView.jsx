@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import api from '../utils/api';
+import { getErrorMessage } from '../utils/errors';
 import ConfirmModal from './ConfirmModal';
 import ResultsView from './ResultsView';
 
@@ -28,7 +29,7 @@ export default function CandidateQuizView({ token }) {
         setError(res.data.message);
       }
     } catch (e) {
-      setError(e.response?.data?.message || 'Failed to load test instructions.');
+      setError(getErrorMessage(e) || 'Failed to load test instructions.');
     }
   };
 
@@ -54,7 +55,7 @@ export default function CandidateQuizView({ token }) {
         setStep('error');
       }
     } catch (e) {
-      setError(e.response?.data?.message || 'Failed to start assessment.');
+      setError(getErrorMessage(e) || 'Failed to start assessment.');
       setStep('error');
     } finally {
       setLoadingStep(false);
@@ -79,7 +80,7 @@ export default function CandidateQuizView({ token }) {
 
   useEffect(() => {
     const handleKeyDown = (e) => {
-      // Check if test is active before blocking developer shortcuts
+
       if (step !== 'active-quiz') return;
 
       const isMac = navigator.platform.toUpperCase().indexOf('MAC') >= 0;
@@ -181,7 +182,7 @@ export default function CandidateQuizView({ token }) {
         setStep('error');
       }
     } catch (e) {
-      setError(e.response?.data?.message || 'Submission failed.');
+      setError(getErrorMessage(e) || 'Submission failed.');
       setStep('error');
     } finally {
       setSubmitting(false);

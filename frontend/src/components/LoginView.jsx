@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import api from '../utils/api';
+import { getErrorMessage } from '../utils/errors';
 
 export default function LoginView({ navigate, login }) {
   const [email, setEmail] = useState('');
@@ -44,10 +45,10 @@ export default function LoginView({ navigate, login }) {
       if (res.data.succeeded) {
         setSuccess('A temporary password and reset link have been sent to your email.');
       } else {
-        setError(res.data.message || 'Failed to request password reset.');
+        setError(res.data.message);
       }
     } catch (err) {
-      setError(err.response?.data?.message || err.message || 'Failed to request password reset.');
+      setError('Failed to request password reset: ' + getErrorMessage(err));
     } finally {
       setSubmitting(false);
     }

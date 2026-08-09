@@ -54,3 +54,43 @@ def generate_error_response(exception_error: str,
     }
     return JSONResponse(status_code=status_code, content=jsonable_encoder(content))
 
+
+def generate_route_error_response(
+    route_label: str,
+    exc: Exception,
+    status_code: int | None = None,
+    fallback_message: str | None = None,
+    allowed_details: set[str] | list[str] | tuple[str, ...] | None = None,
+) -> JSONResponse:
+    """
+    Helper function to generate a route-aware error response format.
+
+    :param route_label: Prefix used to identify the route in logs.
+    :param exc: Exception raised by the route or service layer.
+    :param status_code: Optional HTTP status code override.
+    :param fallback_message: Friendly UI message to show when the error detail is not expected.
+    :param allowed_details: Optional set of detail strings that should be passed through to the UI.
+    :return: JSONResponse representing the response.
+    """
+    resolved_status = status_code or getattr(exc, "status_code", 500)
+    detail = getattr(exc, "detail", str(exc))
+    detail_text = str(detail)
+    allowed = set(allowed_details or [])
+
+    if allowed and detail_text in allowed:
+        message = detail_text
+    else:
+        message = fallback_message or detail_text
+        
+    content = {
+        "succeeded":False,
+        "entity": {},
+        "error":True,
+        "exceptionError": f"{route_label}: {detail_text}",
+        "message": message ,
+        "statusCode": resolved_status
+    }
+    return JSONResponse(status_code=resolved_status, content=jsonable_encoder(content))
+
+
+

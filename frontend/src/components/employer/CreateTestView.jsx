@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import api from '../../utils/api';
+import { getErrorMessage } from '../../utils/errors';
 import ConfirmModal from '../ConfirmModal';
 
 export default function CreateTestView({ onSuccess }) {
@@ -150,7 +151,7 @@ export default function CreateTestView({ onSuccess }) {
         setError(res.data.message);
       }
     } catch (err) {
-      setError('Failed to create test: ' + (err.response?.data?.message || err.message));
+      setError('Failed to create test: ' + getErrorMessage(err));
     } finally {
       setLoading(false);
     }

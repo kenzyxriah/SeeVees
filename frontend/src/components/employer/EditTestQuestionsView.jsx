@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import api from '../../utils/api';
+import { getErrorMessage } from '../../utils/errors';
 import ConfirmModal from '../ConfirmModal';
 
 export default function EditTestQuestionsView({ test, onBack }) {
@@ -27,7 +28,7 @@ export default function EditTestQuestionsView({ test, onBack }) {
           }));
           setQuestions(qs);
         }
-      } catch (e) { setError('Failed to load questions.'); }
+      } catch (e) { setError('Failed to load questions: ' + getErrorMessage(e)); }
       finally { setLoading(false); }
     };
     load();
@@ -111,7 +112,7 @@ export default function EditTestQuestionsView({ test, onBack }) {
       });
       if (res.data.succeeded) { window.location.hash = `#/employer/tests/${test.id}`; }
       else { setError(res.data.message); }
-    } catch (err) { setError('Save failed: ' + (err.response?.data?.message || err.message)); }
+    } catch (err) { setError('Save failed: ' + getErrorMessage(err)); }
     finally { setSaving(false); }
   };
 

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import api from '../../utils/api';
+import { getErrorMessage } from '../../utils/errors';
 import ConfirmModal from '../ConfirmModal';
 import EditTestQuestionsView from './EditTestQuestionsView';
 
@@ -81,7 +82,7 @@ export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreT
       setInfoModal({
         isOpen: true,
         title: 'Error',
-        message: 'Failed to generate share link: ' + (err.response?.data?.message || err.message)
+        message: 'Failed to generate share link: ' + getErrorMessage(err)
       });
     }
   };
@@ -144,7 +145,6 @@ export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreT
     const handleHash = async () => {
       const hash = window.location.hash;
       
-      // 1. Edit questions: #/employer/tests/{testId}/edit
       const editMatch = hash.match(/^#\/employer\/tests\/(\d+)\/edit$/);
       if (editMatch) {
         const testId = parseInt(editMatch[1]);
@@ -160,7 +160,6 @@ export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreT
         return;
       }
 
-      // 2. Submission detail: #/employer/submissions/{submissionId}
       const subMatch = hash.match(/^#\/employer\/submissions\/([0-9a-f-]+)$/i);
       if (subMatch) {
         const subId = subMatch[1];
@@ -178,7 +177,6 @@ export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreT
         return;
       }
 
-      // 3. Test detail: #/employer/tests/{testId}
       const detailMatch = hash.match(/^#\/employer\/tests\/(\d+)$/);
       if (detailMatch) {
         const testId = parseInt(detailMatch[1]);
@@ -192,7 +190,7 @@ export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreT
               setTestDetail(detailRes.data.entity);
               setSelectedTest(detailRes.data.entity);
             }
-            // Reset sorting and filtering to defaults when opening a test
+            
             setSubmissionsSortBy('time');
             setSubmissionsSortOrder('desc');
             setSubmissionsFilter('all');
@@ -202,7 +200,6 @@ export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreT
         return;
       }
 
-      // 4. Default to list
       if (hash === '#/employer/tests' || hash === '#/employer/create' || hash === '') {
         setPanel('list');
         setSelectedTest(null);
@@ -230,7 +227,7 @@ export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreT
     try {
       const res = await api.delete(`/employer/tests/${testId}`);
       if (res.data.succeeded) { setPanel('list'); reload(); }
-    } catch (err) { alert('Delete failed: ' + (err.response?.data?.message || err.message)); }
+    } catch (err) { alert('Delete failed: ' + getErrorMessage(err)); }
     finally { setDeleting(false); }
   };
 
@@ -244,7 +241,6 @@ export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreT
 
     try {
       if (selectedFile) {
-        // Bulk assign via CSV file upload
         const formData = new FormData();
         formData.append('file', selectedFile);
 
@@ -258,13 +254,11 @@ export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreT
           const summary = res.data.entity;
           setBulkResult(summary);
           clearFile();
-          // Reload submissions list
           await fetchSubmissions(selectedTest.id, submissionsSortBy, submissionsSortOrder, submissionsFilter);
         } else {
-          setFileError(res.data.message || 'Bulk assignment failed.');
+          setFileError(res.data.message);
         }
       } else {
-        // Single candidate assign via JSON
         const res = await api.post('/employer/tests/assign', {
           test_id: selectedTest.id,
           candidate_email: candidateEmail.trim(),
@@ -274,15 +268,13 @@ export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreT
         if (res.data.succeeded) {
           setAssignedLink(`${window.location.origin}/?token=${res.data.entity.token}`);
           setCandidateEmail('');
-          // Reload submissions list
           await fetchSubmissions(selectedTest.id, submissionsSortBy, submissionsSortOrder, submissionsFilter);
         } else {
-          setFileError(res.data.message || 'Assignment failed.');
+          setFileError(res.data.message);
         }
       }
     } catch (err) {
-      const errMsg = err.response?.data?.message || err.response?.data?.detail || err.message;
-      setFileError('Assignment failed: ' + errMsg);
+      setFileError('Assignment failed: ' + getErrorMessage(err));
     } finally {
       setAssigning(false);
     }
@@ -315,7 +307,7 @@ export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreT
       setInfoModal({
         isOpen: true,
         title: 'Export Failed',
-        message: 'Failed to export submissions: ' + (e.response?.data?.message || e.message)
+        message: 'Failed to export submissions: ' + getErrorMessage(e)
       });
     }
   };
@@ -401,17 +393,13 @@ export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreT
           message: 'Test duplicated successfully! The copy has been added to your tests list.'
         });
       } else {
-        setInfoModal({
-          isOpen: true,
-          title: 'Duplication Failed',
-          message: 'Failed to duplicate test: ' + res.data.message
-        });
+        setInfoModal({ isOpen: true, title: 'Duplication Failed', message: res.data.message });
       }
     } catch (e) {
       setInfoModal({
         isOpen: true,
         title: 'Error',
-        message: 'Failed to duplicate test: ' + (e.response?.data?.message || e.message)
+        message: 'Failed to duplicate test: ' + getErrorMessage(e)
       });
     }
   };
@@ -435,17 +423,13 @@ export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreT
           message: 'Quiz renamed successfully!'
         });
       } else {
-        setInfoModal({
-          isOpen: true,
-          title: 'Error',
-          message: 'Failed to rename quiz: ' + res.data.message
-        });
+        setInfoModal({ isOpen: true, title: 'Error', message: res.data.message });
       }
     } catch (err) {
       setInfoModal({
         isOpen: true,
         title: 'Error',
-        message: 'Failed to rename quiz: ' + (err.response?.data?.message || err.message)
+        message: 'Failed to rename quiz: ' + getErrorMessage(err)
       });
     }
   };

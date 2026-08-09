@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from common.api_response import generate_response, generate_error_response
+from common.api_response import generate_response, generate_error_response, generate_route_error_response
 from common.logger import logger
 from core.database import get_db
 from core.auth import require_role, User
@@ -31,11 +31,9 @@ async def fetch_admin_tests(
         return generate_response(entity=data, message="All tests retrieved successfully")
         
     except Exception as e:
-        logger.exception("An unexpected error occurred during admin tests retrieval.\n")
-        return generate_error_response(
-            exception_error=str(e),
-            status_code=500,
-            message="Could not retrieve tests due to a server error"
+        logger.exception("An unexpected error occurred during admin tests retrieval.")
+        return generate_route_error_response(route_label="Error retrieving admin tests", exc=e,
+            fallback_message="Could not retrieve tests due to a server error.",
         )
 
 
@@ -53,11 +51,9 @@ async def fetch_admin_submissions(
         data = await get_all_submissions(db=db, employer_id=None, start=start, limit=limit)
         return generate_response(entity=data, message="All submissions retrieved successfully")
     except Exception as e:
-        logger.exception("An unexpected error occurred during admin submissions retrieval.\n")
-        return generate_error_response(
-            exception_error=str(e),
-            status_code=500,
-            message="Could not retrieve submissions due to a server error"
+        logger.exception("An unexpected error occurred during admin submissions retrieval.")
+        return generate_route_error_response(route_label="Error retrieving admin submissions",exc=e,
+            fallback_message="Could not retrieve submissions due to a server error.",
         )
 
 
@@ -74,13 +70,9 @@ async def promote_to_admin(
         await db.commit()
         return generate_response(entity=profile, message="User successfully promoted to ADMIN")
     except Exception as e:
-        status_code = getattr(e, "status_code", 500)
-        detail = getattr(e, "detail", str(e))
-        logger.exception(f"An unexpected error occurred during user promotion: {detail}")
-        return generate_error_response(
-            exception_error=detail,
-            status_code=status_code,
-            message=detail
+        logger.exception("An unexpected error occurred during user promotion")
+        return generate_route_error_response(route_label="Error promoting user to admin", exc=e,
+            fallback_message="Could not promote user to ADMIN.",
         )
 
 

@@ -1,7 +1,14 @@
 import React, { createContext, useState, useEffect, useContext } from 'react';
 import api, { tokenStore } from '../utils/api';
+import { getErrorMessage } from '../utils/errors';
 
 const AuthContext = createContext(null);
+
+const createBackendError = (message) => {
+  const error = new Error(message);
+  error.fromBackend = true;
+  return error;
+};
 
 const decodeJWT = (token) => {
   try {
@@ -33,10 +40,10 @@ export const AuthProvider = ({ children }) => {
         setUser(decoded);
         return decoded;
       }
-      throw new Error(response.data.message || 'Login failed');
+      throw new Error(response.data.message);
     } catch (error) {
-      const serverMessage = error.response?.data?.message || error.message || 'Login failed';
-      throw new Error(serverMessage);
+      const serverMessage = getErrorMessage(error);
+      throw createBackendError(serverMessage);
     }
   };
 
@@ -56,10 +63,10 @@ export const AuthProvider = ({ children }) => {
         setUser(decoded);
         return decoded;
       }
-      throw new Error(response.data.message || 'Registration failed');
+      throw new Error(response.data.message);
     } catch (error) {
-      const serverMessage = error.response?.data?.message || error.message || 'Registration failed';
-      throw new Error(serverMessage);
+      const serverMessage = getErrorMessage(error);
+      throw createBackendError(serverMessage);
     }
   };
 

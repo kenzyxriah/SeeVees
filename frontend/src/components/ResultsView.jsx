@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import api from '../utils/api';
+import { getErrorMessage } from '../utils/errors';
 
 export default function ResultsView({ submissionId: initialSubmissionId }) {
   const [submissionId, setSubmissionId] = useState(initialSubmissionId || '');
@@ -27,7 +28,7 @@ export default function ResultsView({ submissionId: initialSubmissionId }) {
         setError(res.data.message);
       }
     } catch (e) {
-      setError(e.response?.data?.message || 'Failed to fetch result details.');
+      setError(getErrorMessage(e) || 'Failed to fetch result details.');
     }
   };
 
@@ -175,7 +176,7 @@ export default function ResultsView({ submissionId: initialSubmissionId }) {
         <p style={{ color: 'var(--text-muted)', fontSize: '1rem', marginTop: '1rem', maxWidth: '400px', alignSelf: 'center' }}>
           {result.is_passed
             ? 'Congratulations! You have successfully passed this technical assessment.'
-            : 'Unfortunately, you did not achieve the required passing score for this assessment.'}
+            : 'Unfortunately, you did not pass this assessment. Better luck next time'}
         </p>
 
         <div style={{ display: 'flex', gap: '1rem', justifyContent: 'center', marginTop: '2rem' }}>

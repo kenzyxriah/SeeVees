@@ -3,7 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from pydantic import BaseModel, Field
 from typing import Optional
 
-from common.api_response import generate_response, generate_error_response
+from common.api_response import generate_response, generate_error_response, generate_route_error_response
 from common.logger import logger
 from core.database import get_db
 from core.auth import get_current_user, User
@@ -40,13 +40,9 @@ async def view_profile(
             message="User profile retrieved successfully"
         )
     except Exception as e:
-        status_code = getattr(e, "status_code", 500)
-        detail = getattr(e, "detail", str(e))
-        logger.exception(f"An unexpected error occurred while fetching user profile: {detail}")
-        return generate_error_response(
-            exception_error=detail,
-            status_code=status_code,
-            message=detail
+        logger.exception("An unexpected error occurred while fetching user profile")
+        return generate_route_error_response(route_label="Error fetching user profile", exc=e,
+            fallback_message="Could not retrieve user profile.",
         )
 
 
@@ -75,11 +71,7 @@ async def patch_profile(
             message="User profile updated successfully"
         )
     except Exception as e:
-        status_code = getattr(e, "status_code", 500)
-        detail = getattr(e, "detail", str(e))
-        logger.exception(f"An unexpected error occurred while updating user profile: {detail}")
-        return generate_error_response(
-            exception_error=detail,
-            status_code=status_code,
-            message=detail
+        logger.exception("An unexpected error occurred while updating user profile")
+        return generate_route_error_response(route_label="Error updating user profile", exc=e,
+            fallback_message="Could not update user profile.",
         )

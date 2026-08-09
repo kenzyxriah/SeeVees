@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import api from '../utils/api';
+import { getErrorMessage } from '../utils/errors';
 
 export default function ShareTestRegistrationView({ testId, queryParams }) {
   const [email, setEmail] = useState('');
@@ -35,7 +36,7 @@ export default function ShareTestRegistrationView({ testId, queryParams }) {
         setError(res.data.message || 'Failed to register.');
       }
     } catch (err) {
-      setError(err.response?.data?.message || err.message || 'Registration failed.');
+      setError('Failed to register: ' + getErrorMessage(err));
     } finally {
       setLoading(false);
     }

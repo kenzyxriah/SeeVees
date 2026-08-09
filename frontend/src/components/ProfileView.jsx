@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import api from '../utils/api';
+import { getErrorMessage } from '../utils/errors';
 
 export default function ProfileView({ user, onClose }) {
   const [profile, setProfile] = useState(null);
@@ -27,7 +28,7 @@ export default function ProfileView({ user, onClose }) {
         setError(res.data.message);
       }
     } catch (e) {
-      setError(e.response?.data?.message || 'Failed to load profile.');
+      setError(getErrorMessage(e) || 'Failed to load profile.');
     } finally {
       setLoading(false);
     }
@@ -83,7 +84,7 @@ export default function ProfileView({ user, onClose }) {
         setError(res.data.message);
       }
     } catch (e) {
-      setError(e.response?.data?.message || 'Failed to update profile.');
+      setError(getErrorMessage(e) || 'Failed to update profile.');
     } finally {
       setUpdating(false);
     }

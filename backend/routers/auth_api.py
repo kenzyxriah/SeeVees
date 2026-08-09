@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 from typing import Optional
 import urllib.parse
 
-from common.api_response import generate_response, generate_error_response
+from common.api_response import generate_response, generate_error_response, generate_route_error_response
 from common import shared
 from common.logger import logger
 from core.database import get_db
@@ -90,13 +90,10 @@ async def register(request: Request, payload: RegisterRequest, db: AsyncSession 
         )
         return response
     except Exception as e:
-        status_code = getattr(e, "status_code", 500)
-        detail = getattr(e, "detail", str(e))
-        logger.exception(f"An unexpected error occurred during user registration: {detail}")
-        return generate_error_response(
-            exception_error=detail,
-            status_code=status_code,
-            message=detail
+        logger.exception("An unexpected error occurred during user registration")
+        return generate_route_error_response(route_label="Error registering user", exc=e,
+            fallback_message="Could not register user.",
+            allowed_details={"User with this email already exists"},
         )
 
 
@@ -150,13 +147,10 @@ async def login(request: Request, payload: LoginRequest, db: AsyncSession = Depe
             await shared.redis_client.setex(redis_key_lock, 900, "1")
             await shared.redis_client.delete(redis_key_fail)
 
-        status_code = getattr(e, "status_code", 500)
-        detail = getattr(e, "detail", str(e))
-        logger.exception(f"An unexpected error occurred during user authentication: {detail}")
-        return generate_error_response(
-            exception_error=detail,
-            status_code=status_code,
-            message=detail
+        logger.exception("An unexpected error occurred during user authentication")
+        return generate_route_error_response(route_label="Error authenticating user", exc=e,
+            fallback_message="Could not authenticate user.",
+            allowed_details={"Invalid email or password"},
         )
 
 
@@ -253,13 +247,9 @@ async def forgot_password(
         return generate_response(succeeded=True, entity={}, message="Password reset email to be sent successfully")
 
     except Exception as e:
-        status_code = getattr(e, "status_code", 500)
-        detail = getattr(e, "detail", str(e))
-        logger.exception(f"An unexpected error occurred during forgot password request: {detail}")
-        return generate_error_response(
-            exception_error=detail,
-            status_code=status_code,
-            message=detail
+        logger.exception("An unexpected error occurred during forgot password request")
+        return generate_route_error_response(route_label="Error requesting password reset", exc=e,
+            fallback_message="Could not request password reset.",
         )
 
 
@@ -282,7 +272,7 @@ async def reset_password(token: str, db: AsyncSession = Depends(get_db)):
         return response
     except Exception as e:
         detail = getattr(e, "detail", str(e))
-        logger.exception(f"An unexpected error occurred during password reset execution: {detail}")
+        logger.exception("An unexpected error occurred during password reset execution")
 
         encoded_err = urllib.parse.quote(detail)
         return RedirectResponse(url=f"/#/login?error={encoded_err}", status_code=status.HTTP_303_SEE_OTHER)

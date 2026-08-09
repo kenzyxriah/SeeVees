@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field, field_validator
 from typing import Literal, Optional
 from datetime import datetime
 
-from common.api_response import generate_response, generate_error_response
+from common.api_response import generate_response, generate_error_response, generate_route_error_response
 from common.logger import logger
 from core.database import get_db
 from core.auth import require_role, User
@@ -115,11 +115,9 @@ async def create_candidate_test(
             message="Test created successfully"
         )
     except Exception as e:
-        logger.exception("An unexpected error occurred creating test.\n")
-        return generate_error_response(
-            exception_error=str(e),
-            status_code=500,
-            message="Could not create test due to a server error"
+        logger.exception("An unexpected error occurred creating test.")
+        return generate_route_error_response(route_label="Error creating test", exc=e,
+            fallback_message="Could not create test due to a server error.",
         )
 
 @router.post("/tests/{test_id}/duplicate")
@@ -147,13 +145,9 @@ async def duplicate_candidate_test(
             message="Test duplicated successfully"
         )
     except Exception as e:
-        status_code = getattr(e, "status_code", 500)
-        detail = getattr(e, "detail", str(e))
-        logger.exception(f"Cannot duplicate test {test_id} for employer {current_user.user_id}: {detail}")
-        return generate_error_response(
-            exception_error=detail,
-            status_code=status_code,
-            message=detail
+        logger.exception("Cannot duplicate test")
+        return generate_route_error_response(route_label="Error duplicating test", exc=e,
+            fallback_message="Could not duplicate test.",
         )
 
 
@@ -185,13 +179,9 @@ async def update_metadata(
             message="Test title updated successfully"
         )
     except Exception as e:
-        status_code = getattr(e, "status_code", 500)
-        detail = getattr(e, "detail", str(e))
-        logger.exception(f"Cannot update metadata for test {test_id}: {detail}")
-        return generate_error_response(
-            exception_error=detail,
-            status_code=status_code,
-            message=detail
+        logger.exception("Cannot update test metadata")
+        return generate_route_error_response(route_label="Error updating test metadata", exc=e,
+            fallback_message="Could not update test metadata.",
         )
 
 
@@ -236,13 +226,9 @@ async def assign_test(
             message="Test assigned successfully"
         )
     except Exception as e:
-        status_code = getattr(e, "status_code", 500)
-        detail = getattr(e, "detail", str(e))
-        logger.exception(f"Cannot assign test {request.test_id} to candidate {request.candidate_email}: {detail}")
-        return generate_error_response(
-            exception_error=detail,
-            status_code=status_code,
-            message=detail
+        logger.exception("Cannot assign test to candidate")
+        return generate_route_error_response(route_label="Error assigning test", exc=e,
+            fallback_message="Could not assign test.",
         )
 
 
@@ -265,11 +251,9 @@ async def fetch_employer_tests(
         )
         return generate_response(entity=data, message="Employer tests retrieved successfully")
     except Exception as e:
-        logger.exception("An unexpected error occurred while fetching employer tests.\n")
-        return generate_error_response(
-            exception_error=str(e),
-            status_code=500,
-            message="Could not retrieve tests due to a server error"
+        logger.exception("An unexpected error occurred while fetching employer tests.")
+        return generate_route_error_response(route_label="Error retrieving employer tests", exc=e,
+            fallback_message="Could not retrieve tests due to a server error.",
         )
 
 
@@ -286,13 +270,9 @@ async def fetch_test_for_employer(
         test = await get_test_by_id(db=db, test_id=test_id, user_id=current_user.user_id)
         return generate_response(entity=test, message="Test retrieved successfully")
     except Exception as e:
-        status_code = getattr(e, "status_code", 500)
-        detail = getattr(e, "detail", str(e))
-        logger.exception(f"Cannot retrieve test {test_id} for employer {current_user.user_id}: {detail}")
-        return generate_error_response(
-            exception_error=detail,
-            status_code=status_code,
-            message=detail
+        logger.exception("Cannot retrieve employer test")
+        return generate_route_error_response(route_label="Error retrieving employer test", exc=e,
+            fallback_message="Could not retrieve test.",
         )
 
 
@@ -323,13 +303,9 @@ async def fetch_test_submissions_for_employer(
         )
         return generate_response(entity=submissions, message="Test submissions retrieved successfully")
     except Exception as e:
-        status_code = getattr(e, "status_code", 500)
-        detail = getattr(e, "detail", str(e))
-        logger.exception(f"Cannot retrieve submissions for test {test_id} for employer {current_user.user_id}: {detail}")
-        return generate_error_response(
-            exception_error=detail,
-            status_code=status_code,
-            message=detail
+        logger.exception("Cannot retrieve test submissions")
+        return generate_route_error_response(route_label="Error retrieving test submissions", exc=e,
+            fallback_message="Could not retrieve submissions.",
         )
 
 
@@ -350,13 +326,9 @@ async def fetch_submission_for_employer(
         )
         return generate_response(entity=submission, message="Submission retrieved successfully")
     except Exception as e:
-        status_code = getattr(e, "status_code", 500)
-        detail = getattr(e, "detail", str(e))
-        logger.exception(f"Cannot retrieve submission {submission_id} for employer {current_user.user_id}: {detail}")
-        return generate_error_response(
-            exception_error=detail,
-            status_code=status_code,
-            message=detail
+        logger.exception("Cannot retrieve submission")
+        return generate_route_error_response(route_label="Error retrieving submission", exc=e,
+            fallback_message="Could not retrieve submission.",
         )
 
 
@@ -383,13 +355,9 @@ async def update_employer_test_questions(
             message="Test questions updated successfully"
         )
     except Exception as e:
-        status_code = getattr(e, "status_code", 500)
-        detail = getattr(e, "detail", str(e))
-        logger.exception(f"Cannot update questions for test {test_id} for employer {current_user.user_id}: {detail}")
-        return generate_error_response(
-            exception_error=detail,
-            status_code=status_code,
-            message=detail
+        logger.exception("Cannot update employer test questions")
+        return generate_route_error_response(route_label="Error updating test questions", exc=e,
+            fallback_message="Could not update questions.",
         )
 
 
@@ -407,13 +375,9 @@ async def delete_employer_test(
         return generate_response(entity=None, message=f"Test {test_id} deleted successfully")
 
     except Exception as e:
-        status_code = getattr(e, "status_code", 500)
-        detail = getattr(e, "detail", str(e))
-        logger.exception(f"Cannot delete test {test_id} for employer {current_user.user_id}: {detail}")
-        return generate_error_response(
-            exception_error=detail,
-            status_code=status_code,
-            message=detail
+        logger.exception("Cannot delete employer test")
+        return generate_route_error_response(route_label="Error deleting test", exc=e,
+            fallback_message="Could not delete test.",
         )
 
 
@@ -446,13 +410,9 @@ async def export_submissions(
             }
         )
     except Exception as e:
-        status_code = getattr(e, "status_code", 500)
-        detail = getattr(e, "detail", str(e))
-        logger.exception(f"Failed to export submissions for test {test_id}: {detail}")
-        return generate_error_response(
-            exception_error=detail,
-            status_code=status_code,
-            message=detail
+        logger.exception("Failed to export submissions")
+        return generate_route_error_response(route_label="Error exporting submissions",exc=e,
+            fallback_message="Could not export submissions.",
         )
 
 
@@ -486,13 +446,9 @@ async def bulk_assign_candidates(
             message="Bulk assignment completed successfully"
         )
     except Exception as e:
-        status_code = getattr(e, "status_code", 500)
-        detail = getattr(e, "detail", str(e))
-        logger.exception(f"Failed to bulk assign candidates for test {test_id}: {detail}")
-        return generate_error_response(
-            exception_error=detail,
-            status_code=status_code,
-            message=detail
+        logger.exception("Failed to bulk assign candidates")
+        return generate_route_error_response(route_label="Error bulk assigning candidates", exc=e,
+            fallback_message="Could not bulk assign candidates.",
         )
 
 
@@ -521,13 +477,9 @@ async def generate_test_share_link(
             message="Share link configurations created successfully"
         )
     except Exception as e:
-        status_code = getattr(e, "status_code", 500)
-        detail = getattr(e, "detail", str(e))
-        logger.exception(f"Failed to generate share link for test {payload.test_id}: {detail}")
-        return generate_error_response(
-            exception_error=detail,
-            status_code=status_code,
-            message=detail
+        logger.exception("Failed to generate share link")
+        return generate_route_error_response(route_label="Error generating share link", exc=e,
+            fallback_message="Could not generate share link.",
         )
 
 

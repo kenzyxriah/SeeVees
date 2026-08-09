@@ -21,7 +21,7 @@ export default function RegisterView({ navigate, register }) {
     try {
       await register(email, password, firstName, lastName, role);
     } catch (err) {
-      setError(err.message || 'Registration failed');
+      setError(getErrorMessage(e) || 'Registration failed');
     }
   };
 
