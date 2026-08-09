@@ -4,8 +4,7 @@ import { getErrorMessage } from '../utils/errors';
 import ConfirmModal from './ConfirmModal';
 import ResultsView from './ResultsView';
 import MarkdownContent from './MarkdownContent';
-
-const X_API_KEY = 'seevees_secret_api_key_999';
+import PythonCodeEditor from './PythonCodeEditor';
 
 export default function CandidateQuizView({ token }) {
   const [step, setStep] = useState('instructions');
@@ -19,6 +18,8 @@ export default function CandidateQuizView({ token }) {
   const [error, setError] = useState('');
   const [submissionId, setSubmissionId] = useState('');
   const [showConfirmSubmit, setShowConfirmSubmit] = useState(false);
+  const [runningCode, setRunningCode] = useState(false);
+  const [runOutcomes, setRunOutcomes] = useState({});
   const timerRef = useRef(null);
 
   const fetchInstructions = async () => {
@@ -139,8 +140,7 @@ export default function CandidateQuizView({ token }) {
     try {
       await api.post(
         '/assessment/save-draft',
-        { token, answers: updatedAnswers },
-        { headers: { 'x-api-key': X_API_KEY } }
+        { token, answers: updatedAnswers }
       );
     } catch (e) {
       console.error('Failed to save draft', e);
@@ -155,6 +155,22 @@ export default function CandidateQuizView({ token }) {
 
   const handleChangeCoding = (questionId, value) => {
     setAnswers({ ...answers, [questionId]: value });
+  };
+
+  const testCode = async () => {
+    const qid = quizDetails?.questions[currentQuestionIdx]?.id;
+    if (!qid) return;
+    const code = answers[qid] || '';
+    if (!code.trim()) return;
+    setRunningCode(true);
+    try {
+      const res = await api.post('/validation/run-code', { code, token }, { timeout: 15000 });
+      setRunOutcomes((prev) => ({ ...prev, [qid]: { result: res.data?.entity || null } }));
+    } catch (e) {
+      setRunOutcomes((prev) => ({ ...prev, [qid]: { error: getErrorMessage(e) || 'Failed to run code.' } }));
+    } finally {
+      setRunningCode(false);
+    }
   };
 
   const handleQuestionChange = (direction) => {
@@ -316,13 +332,54 @@ export default function CandidateQuizView({ token }) {
           ) : (
             <div style={{ marginTop: '1rem' }}>
               <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.9rem' }}>Your Code Implementation:</label>
-              <textarea
-                className="input-field"
-                rows="10"
-                style={{ fontFamily: 'monospace', fontSize: '0.95rem' }}
+              <PythonCodeEditor
                 value={answers[currentQuestion.id] || ''}
-                onChange={(e) => handleChangeCoding(currentQuestion.id, e.target.value)}
+                onChange={(value) => handleChangeCoding(currentQuestion.id, value)}
+                minHeight="240px"
+                token={token}
               />
+
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={testCode}
+                disabled={runningCode || !(answers[currentQuestion.id] || '').trim()}
+                style={{ marginTop: '0.75rem', padding: '0.5rem 1.2rem', fontSize: '0.9rem' }}
+              >
+                {runningCode ? 'Running...' : '▶ Test Code'}
+              </button>
+
+              {runOutcomes[currentQuestion.id] && (
+                <details open style={{ marginTop: '0.75rem' }}>
+                  <summary style={{ cursor: 'pointer', fontSize: '0.85rem', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '0.35rem', userSelect: 'none' }}>
+                    {runOutcomes[currentQuestion.id].error ? '⚠ Test Error' : 'Test Output ▾'}
+                  </summary>
+
+                  {runOutcomes[currentQuestion.id].error ? (
+                    <div style={{ padding: '0.75rem', borderRadius: '6px', background: 'rgba(239, 68, 68, 0.1)', border: '1px solid var(--danger)', color: 'var(--danger)', fontSize: '0.9rem' }}>
+                      {runOutcomes[currentQuestion.id].error}
+                    </div>
+                  ) : runOutcomes[currentQuestion.id].result && (runOutcomes[currentQuestion.id].result.stdout === 'blocked' || runOutcomes[currentQuestion.id].result.stdout === 'error') ? (
+                    <div style={{ padding: '0.75rem', borderRadius: '6px', background: 'rgba(239, 68, 68, 0.1)', border: '1px solid var(--danger)', fontSize: '0.9rem' }}>
+                      <strong style={{ color: 'var(--danger)' }}>Blocked: </strong>
+                      <span style={{ color: 'var(--text-muted)' }}>{runOutcomes[currentQuestion.id].result.stderr}</span>
+                    </div>
+                  ) : (
+                    <div>
+                      <pre style={{
+                        margin: 0, padding: '0.75rem', background: '#ffffff', color: '#1e1e1e', borderRadius: '6px',
+                        fontSize: '0.85rem', fontFamily: 'monospace', whiteSpace: 'pre-wrap', overflowX: 'auto', maxHeight: '200px'
+                      }}>{runOutcomes[currentQuestion.id].result ? (runOutcomes[currentQuestion.id].result.stdout || '(no output)') : '(no result)'}</pre>
+                      {runOutcomes[currentQuestion.id].result && runOutcomes[currentQuestion.id].result.stderr && (
+                        <pre style={{
+                          margin: '0.5rem 0 0 0', padding: '0.75rem', background: 'rgba(239,68,68,0.1)', color: 'var(--danger)', borderRadius: '6px',
+                          fontSize: '0.85rem', fontFamily: 'monospace', whiteSpace: 'pre-wrap', overflowX: 'auto', maxHeight: '200px'
+                        }}>{runOutcomes[currentQuestion.id].result.stderr}</pre>
+                      )}
+                    </div>
+                  )}
+                </details>
+              )}
             </div>
           )}
 

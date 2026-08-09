@@ -88,12 +88,12 @@ export default function ResultsView({ submissionId: initialSubmissionId }) {
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                       <div style={{ padding: '0.75rem', borderRadius: '6px', background: isCorrect ? 'rgba(34, 197, 94, 0.1)' : 'rgba(239, 68, 68, 0.1)', border: `1px solid ${isCorrect ? 'var(--success)' : 'var(--danger)'}` }}>
                         <span style={{ fontWeight: 700 }}>Your Answer: </span>
-                        <span>{candidateAns ? `${candidateAns}: ${(q.options || {})[candidateAns] || ''}` : 'No Answer'}</span>
+                        <span>{candidateAns ? (q.options || {})[candidateAns] || '' : 'No Answer'}</span>
                       </div>
                       {!isCorrect && (
                         <div style={{ padding: '0.75rem', borderRadius: '6px', background: 'rgba(34, 197, 94, 0.1)', border: '1px solid var(--success)', marginTop: '0.25rem' }}>
                           <span style={{ fontWeight: 700, color: 'var(--success)' }}>Correct Answer: </span>
-                          <span>{q.correct_answer}: {(q.options || {})[q.correct_answer] || ''}</span>
+                          <span>{(q.options || {})[q.correct_answer] || ''}</span>
                         </div>
                       )}
                     </div>
@@ -101,20 +101,21 @@ export default function ResultsView({ submissionId: initialSubmissionId }) {
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
                       <div>
                         <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '0.25rem' }}>Submitted Code:</span>
-                        <pre style={{ margin: 0, padding: '1rem', background: '#1e1e1e', color: '#d4d4d4', borderRadius: '6px', overflowX: 'auto', fontSize: '0.85rem', border: `1px solid ${isCorrect ? 'var(--success)' : 'var(--danger)'}` }}>
+                        <pre style={{ margin: 0, padding: '1rem', background: '#1e1e1e', color: '#d4d4d4', borderRadius: '6px', overflowX: 'auto', fontSize: '0.85rem', border: '1px solid var(--glass-border)' }}>
                           <code>{candidateAns || '# No Code Submitted'}</code>
                         </pre>
                       </div>
-                      
+
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', background: 'rgba(34, 197, 94, 0.06)', padding: '1rem', borderRadius: '6px', border: '1px solid rgba(34, 197, 94, 0.3)' }}>
+                        <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--success)', display: 'block' }}>Expected Output:</span>
+                        <pre style={{ margin: '0.25rem 0 0 0', padding: '0.5rem', background: 'rgba(0,0,0,0.1)', borderRadius: '4px', fontSize: '0.8rem', color: 'var(--success)' }}>{q.correct_answer}</pre>
+                      </div>
+
                       {!isCorrect && (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', background: 'rgba(239, 68, 68, 0.05)', padding: '1rem', borderRadius: '6px', border: '1px solid rgba(239, 68, 68, 0.2)' }}>
-                          <div>
-                            <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--danger)', display: 'block' }}>Expected Output (Stdout):</span>
-                            <pre style={{ margin: '0.25rem 0 0 0', padding: '0.5rem', background: 'rgba(0,0,0,0.1)', borderRadius: '4px', fontSize: '0.8rem' }}>{q.correct_answer}</pre>
-                          </div>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', background: 'rgba(239, 68, 68, 0.06)', padding: '1rem', borderRadius: '6px', border: '1px solid rgba(239, 68, 68, 0.3)' }}>
                           {breakdown.stdout && (
                             <div>
-                              <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block' }}>Actual Output (Stdout):</span>
+                              <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--danger)', display: 'block' }}>Your Output:</span>
                               <pre style={{ margin: '0.25rem 0 0 0', padding: '0.5rem', background: 'rgba(0,0,0,0.1)', borderRadius: '4px', fontSize: '0.8rem' }}>{breakdown.stdout}</pre>
                             </div>
                           )}

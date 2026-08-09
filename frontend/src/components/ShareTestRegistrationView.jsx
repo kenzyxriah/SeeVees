@@ -79,7 +79,7 @@ export default function ShareTestRegistrationView({ testId, queryParams }) {
           <p style={{ color: 'var(--text-muted)', fontSize: '0.95rem', lineHeight: '1.5', margin: 0 }}>
             {successData.already_assigned
               ? "You were already assigned to this quiz. Would you like to start now or revisit it later?"
-              : "You have been successfully registered for this quiz. An access email has been sent to your inbox."}
+              : "You have been successfully registered for this quiz."}
           </p>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', marginTop: '0.5rem' }}>

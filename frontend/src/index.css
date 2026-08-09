@@ -180,8 +180,9 @@ label {
 }
 
 .markdown-content pre {
-  background: #1e1e1e;
-  color: #d4d4d4;
+  background: #f6f8fa;
+  color: #0f172a;
+  border: 1px solid #e5e7eb;
   padding: 1rem;
   border-radius: 8px;
   overflow-x: auto;

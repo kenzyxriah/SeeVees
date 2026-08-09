@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import api from '../../utils/api';
 import { getErrorMessage } from '../../utils/errors';
 import ConfirmModal from '../ConfirmModal';
-import MarkdownContent from '../MarkdownContent';
+import MarkdownEditor from '../MarkdownEditor';
 
 export default function EditTestQuestionsView({ test, onBack }) {
   const [questions, setQuestions] = useState([]);
@@ -175,18 +175,16 @@ export default function EditTestQuestionsView({ test, onBack }) {
             </div>
             <div>
               <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.85rem' }}>Content</label>
-              <textarea className="input-field" required value={q.content} onChange={(e) => updateQuestionField(q.id, 'content', e.target.value)} />
-              <div style={{ marginTop: '0.5rem' }}>
-                <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '0.35rem', fontWeight: 600 }}>Preview</div>
-                <div className="flat-card" style={{ padding: '1rem', minHeight: '40px', background: '#fafafa' }}>
-                  <MarkdownContent content={q.content} />
-                </div>
-              </div>
+              <MarkdownEditor
+                value={q.content}
+                onChange={(value) => updateQuestionField(q.id, 'content', value)}
+                minHeight="160px"
+              />
             </div>
             <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
               {q.type !== 'MCQ' && (
                 <div style={{ flex: '1', minWidth: '200px' }}>
-                  <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.85rem' }}>Expected Output (Stdout)</label>
+                  <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.85rem' }}>Expected Output</label>
                   <input className="input-field" required value={q.correct_answer} onChange={(e) => updateQuestionField(q.id, 'correct_answer', e.target.value)} />
                 </div>
               )}
