@@ -39,50 +39,14 @@ SeeVees ensures a highly engaging candidate experience without requiring tedious
 
 ## ✨ Features
 
-<table>
-  <tr>
-    <td width="50%">
-
-### 📝 Test Management & Customization
-Define core quiz constraints, duration limits, passing scores, and populate tests with rich MCQs or Coding questions.
-
-    </td>
-    <td width="50%">
-
-### 🔗 Stateless Shareable Link Claims
-Generate signed, secure shareable registration links with customizable expiration deadlines and optional access passwords.
-
-    </td>
-  </tr>
-  <tr>
-    <td width="50%">
-
-### 📬 Automatic Background Mailers
-Invite candidates by email or notify them of newly assigned assessments directly.
-
-    </td>
-    <td width="50%">
-
-### ⏱️ Real-Time Telemetry & Grading
-Track candidate status (assigned, started, submitted), save intermediate question drafts, and auto-grade responses instantly.
-
-    </td>
-  </tr>
-  <tr>
-    <td width="50%">
-
-### 📊 Exportable Telemetry CSVs
-Review quiz submissions, view detailed question-by-question scoring breakdowns, and export all results in CSV formats.
-
-    </td>
-    <td width="50%">
-
-### 🛡️ Authentication & Rate Limiting
-Secure employer/admin operations using HttpOnly cookie JWT tokens.
-
-    </td>
-  </tr>
-</table>
+| Feature | Description |
+|---------|-------------|
+| 📝 **Test Management & Customization** | Define core quiz constraints, duration limits, passing scores, and populate tests with rich MCQs or Coding questions. |
+| 🔗 **Stateless Shareable Link Claims** | Generate signed, secure shareable registration links with customizable expiration deadlines and optional access passwords. |
+| 📬 **Automatic Background Mailers** | Invite candidates by email or notify them of newly assigned assessments directly. |
+| ⏱️ **Real-Time Telemetry & Grading** | Track candidate status (assigned, started, submitted), save intermediate question drafts, and auto-grade responses instantly. |
+| 📊 **Exportable Telemetry CSVs** | Review quiz submissions, view detailed question-by-question scoring breakdowns, and export all results in CSV formats. |
+| 🛡️ **Authentication & Rate Limiting** | Secure employer/admin operations using HttpOnly cookie JWT tokens. |
 
 ---
 
@@ -213,7 +177,7 @@ Detailed API endpoints can be found in our [API_DOCUMENTATION.md](API_DOCUMENTAT
 
 ## 📄 License
 
-This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for details.
+This project is released under the **MIT License**.
 
 ---
 
