@@ -129,6 +129,7 @@ export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreT
   const selectedTestRef = useRef(selectedTest);
   const selectedSubmissionRef = useRef(selectedSubmission);
   const testDetailRef = useRef(testDetail);
+  const prevHashRef = useRef('');
 
   useEffect(() => {
     selectedTestRef.current = selectedTest;
@@ -145,7 +146,10 @@ export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreT
   useEffect(() => {
     const handleHash = async () => {
       const hash = window.location.hash;
-      
+      const prevHash = prevHashRef.current;
+      prevHashRef.current = hash;
+      const wasEditing = /^#\/employer\/tests\/\d+\/edit$/i.test(prevHash);
+
       const editMatch = hash.match(/^#\/employer\/tests\/(\d+)\/edit$/);
       if (editMatch) {
         const testId = parseInt(editMatch[1]);
@@ -183,7 +187,7 @@ export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreT
         const testId = parseInt(detailMatch[1]);
         setPanel('detail');
         setAssignedLink('');
-        if (!testDetailRef.current || testDetailRef.current.id !== testId) {
+        if (!testDetailRef.current || testDetailRef.current.id !== testId || wasEditing) {
           setLoadingDetail(true);
           try {
             const detailRes = await api.get(`/employer/tests/${testId}`);
@@ -1209,7 +1213,7 @@ export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreT
 
   // ── EDIT QUESTIONS ────────────────────────────────────────
   if (panel === 'edit') {
-    return <EditTestQuestionsView test={selectedTest} onBack={() => { window.location.hash = `#/employer/tests/${selectedTest?.id || ''}`; }} />;
+    return <EditTestQuestionsView test={selectedTest} onBack={() => { reload(); window.location.hash = `#/employer/tests/${selectedTest?.id || ''}`; }} />;
   }
 
   return null;
