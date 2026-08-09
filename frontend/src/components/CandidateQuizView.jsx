@@ -203,6 +203,9 @@ export default function CandidateQuizView({ token }) {
             <div style={{ color: 'var(--danger)', textAlign: 'center' }}>
               <h3>Error Loading Assessment</h3>
               <p style={{ marginTop: '0.5rem' }}>{error}</p>
+              <a href="/" className="btn-primary" style={{ display: 'inline-block', marginTop: '1rem' }}>
+                Return Home
+              </a>
             </div>
           ) : instructions ? (
             <>

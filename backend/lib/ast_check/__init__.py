@@ -14,3 +14,5 @@ def run(code: str)-> dict:
         return safe_run_python(code)
     except MaliciousCode as e:
         return {"stdout": "blocked", "stderr": str(e), "returncode": 1}
+    except Exception as e:
+        return {"stdout": "error", "stderr": str(e), "returncode": 1}
