@@ -17,8 +17,7 @@ from services.candidate_service import (
     get_candidate_submission_result,
 )
 from services.employer_service import verify_share_link
-from services.email_service import send_email, send_submission_result_email
-from core.config import BASE_URL
+from services.email_service import send_submission_result_email
 
 router = APIRouter(prefix="/api/v1/assessment", tags=["Assessment"])
 
@@ -197,47 +196,5 @@ async def get_assessment_result(
         logger.exception("Failed to retrieve submission result")
         return generate_route_error_response(route_label="Error retrieving submission result",exc=e,
             fallback_message="Could not retrieve submission result.",
-        )
-
-
-
-@router.post("/claim")
-async def claim_share_link(
-    payload: ClaimShareLinkRequest,
-    background_tasks: BackgroundTasks,
-    db: AsyncSession = Depends(get_db)
-):
-    """
-    Validate a signed shareable test link, verify optional password, and register candidate.
-    """
-    try:
-        registration_result = await verify_share_link(
-            db=db,
-            test_id=payload.test_id,
-            email=payload.email,
-            password=payload.password,
-            expires_at_str=payload.expires_at,
-            signature=payload.signature,
-            pwd_hash=payload.pwd_hash
-        )
-        
-        if not registration_result["already_assigned"]:
-            access_link = f"{BASE_URL}/#/assessment/take?token={registration_result['token']}"
-            background_tasks.add_task(
-                send_email,
-                candidate_email=payload.email,
-                test_title=registration_result["test_title"],
-                access_link=access_link,
-                expires_at=registration_result["expires_at"]
-            )
-            
-        return generate_response(
-            entity=registration_result,
-            message="Share link claimed successfully"
-        )
-    except Exception as e:
-        logger.exception("Failed to claim share link")
-        return generate_route_error_response(route_label="Error claiming share link",exc=e,
-            fallback_message="Could not claim share link.",
         )
 
