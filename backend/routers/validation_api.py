@@ -1,0 +1,53 @@
+from fastapi import APIRouter, Request
+from pydantic import BaseModel, Field
+
+from common.api_response import generate_response, generate_route_error_response
+from common.logger import logger
+from core.limiter import limiter
+from lib.ast_check.util.lint import lint_python
+from lib.ast_check import run as ast_run
+
+
+router = APIRouter(prefix="/api/v1/validation", tags=["Code Validation"])
+
+
+class PythonLintRequest(BaseModel):
+    code: str = Field(..., min_length=0, max_length=20000)
+
+    class Config:
+        extra = "forbid"
+
+class RunCodeRequest(BaseModel):
+    code: str = Field(..., min_length=0, max_length=20000)
+
+    class Config:
+        extra = "forbid"
+
+
+@router.post("/python-lint")
+@limiter.limit("120/minute")
+async def python_lint(request: Request, payload: PythonLintRequest):
+    try:
+        entity = {"diagnostics": lint_python(payload.code)}
+        return generate_response(succeeded=True, entity=entity, message="Python lint complete")
+    except Exception as e:
+        return generate_route_error_response(
+            route_label="Error linting python",
+            exc=e,
+            fallback_message="Could not lint python snippet.",
+        )
+        
+@router.post("/run-code")
+@limiter.limit("30/minute")
+async def run_code(request: Request, payload: RunCodeRequest):
+    """
+    Execute a candidate's Python snippet
+    """
+    try:
+        result = ast_run(payload.code)
+        return generate_response(entity=result, message="Code executed successfully")
+    except Exception as e:
+        logger.exception("Failed to run code snippet")
+        return generate_route_error_response(route_label="Error running code", exc=e,
+            fallback_message="Could not run code snippet.",
+        )
