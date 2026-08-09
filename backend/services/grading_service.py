@@ -49,7 +49,7 @@ async def grade_submission(
             logger.info(f"Question {q_id_str} unanswered by candidate")
 
         elif question.type == QuestionTypeEnum.CODING:
-            result = ast_run(str(answer))
+            result = await ast_run(str(answer))
             stdout = result.get("stdout")
             stderr = result.get("stderr")
             returncode = result.get("returncode")

@@ -50,7 +50,7 @@ async def run_code(request: Request, payload: RunCodeRequest):
     result = None
     try:
         await ensure_valid_token(payload.token)
-        result = ast_run(payload.code)
+        result = await ast_run(payload.code)
         return generate_response(entity=result, message="Code executed successfully")
     except Exception as e:
         logger.exception("Failed to run code snippet")
