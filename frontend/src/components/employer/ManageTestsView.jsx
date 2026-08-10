@@ -5,6 +5,25 @@ import ConfirmModal from '../ConfirmModal';
 import EditTestQuestionsView from './EditTestQuestionsView';
 import MarkdownContent from '../MarkdownContent';
 
+const lerp = (a, b, t) => Math.round(a + (b - a) * t);
+
+const gradeColor = (ratio) => {
+  const t = Math.max(0, Math.min(1, ratio));
+  let r, g, b;
+  if (t <= 0.5) {
+    const s = t * 2;
+    r = lerp(239, 250, s);
+    g = lerp(68, 204, s);
+    b = lerp(68, 21, s);
+  } else {
+    const s = (t - 0.5) * 2;
+    r = lerp(250, 16, s);
+    g = lerp(204, 185, s);
+    b = lerp(21, 129, s);
+  }
+  return `rgb(${r}, ${g}, ${b})`;
+};
+
 export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreTests, loadingMoreTests }) {
   const [panel, setPanel] = useState('list');
   const [selectedTest, setSelectedTest] = useState(null);
@@ -174,15 +193,8 @@ export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreT
       if (subMatch) {
         const subId = subMatch[1];
         setPanel('submission');
-        if (!selectedSubmissionRef.current || selectedSubmissionRef.current.submission_id !== subId) {
-          setLoadingSub(true);
-          try {
-            const res = await api.get(`/employer/submissions/${subId}`);
-            if (res.data.succeeded) {
-              setSelectedSubmission(res.data.entity);
-            }
-          } catch (e) { console.error(e); }
-          finally { setLoadingSub(false); }
+        if (!selectedSubmissionRef.current || selectedSubmissionRef.current.id !== subId) {
+          await loadSubmission(subId);
         }
         return;
       }
@@ -384,20 +396,26 @@ export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreT
     }
   };
 
-  useEffect(() => {
-    if (!selectedSubmission?.submission_breakdown) return;
-    const init = {};
-    Object.entries(selectedSubmission.submission_breakdown).forEach(([qId, info]) => {
-      init[qId] = info.points_earned;
-    });
-    setScoreEdits(init);
-    setScoreError('');
+  const loadSubmission = async (subId) => {
+    setLoadingSub(true);
     setEditingScores(false);
-  }, [selectedSubmission?.submission_id]);
+    setScoreError('');
+    try {
+      const res = await api.get(`/employer/submissions/${subId}`);
+      if (res.data.succeeded) {
+        const entity = res.data.entity;
+        setSelectedSubmission(entity);
+        const init = {};
+        Object.entries(entity.submission_breakdown || {}).forEach(([qId, info]) => {
+          init[qId] = info.points_earned;
+        });
+        setScoreEdits(init);
+      }
+    } catch (e) { console.error(e); }
+    finally { setLoadingSub(false); }
+  };
 
-  const hasScoreChanges = selectedSubmission
-    ? Object.entries(scoreEdits).some(([qId, v]) => v !== (selectedSubmission.submission_breakdown?.[qId]?.points_earned))
-    : false;
+  const hasScoreChanges = Object.entries(scoreEdits).some(([qId, v]) => Number(v) !== (selectedSubmission?.submission_breakdown?.[qId]?.points_earned));
 
   const resetScoreChanges = () => {
     if (!selectedSubmission?.submission_breakdown) return;
@@ -417,20 +435,31 @@ export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreT
   const saveScoreChanges = async () => {
     if (!selectedSubmission) return;
     const breakdown = selectedSubmission.submission_breakdown || {};
+    const changes = {};
     for (const [qId, val] of Object.entries(scoreEdits)) {
+      const num = Number(val);
       const possible = breakdown[qId]?.points_possible || 0;
-      if (val < 0 || val > possible) {
+      if (num < 0 || num > possible) {
         setScoreError(`Score must be between 0 and ${possible} for this question.`);
         return;
       }
+      if (num !== breakdown[qId]?.points_earned) {
+        changes[qId] = num;
+      }
     }
+    if (Object.keys(changes).length === 0) return;
     setSavingScores(true);
     setScoreError('');
     try {
-      const subId = selectedSubmission.id || selectedSubmission.submission_id;
-      const res = await api.patch(`/employer/submissions/${subId}/scores`, { scores: scoreEdits });
+      const res = await api.patch(`/employer/submissions/${selectedSubmission.id}/scores`, { scores: changes });
       if (res.data.succeeded) {
-        setSelectedSubmission({ ...selectedSubmission, ...res.data.entity });
+        const updated = { ...selectedSubmission, ...res.data.entity };
+        setSelectedSubmission(updated);
+        const init = {};
+        Object.entries(updated.submission_breakdown || {}).forEach(([qId, info]) => {
+          init[qId] = info.points_earned;
+        });
+        setScoreEdits(init);
         setEditingScores(false);
         setInfoModal({ isOpen: true, title: 'Scores Updated', message: res.data.message });
       } else {
@@ -1118,7 +1147,7 @@ export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreT
                           <td style={{ padding: '0.75rem', fontSize: '0.82rem', color: 'var(--text-muted)' }}>
                             {sub.submitted_at ? new Date(sub.submitted_at).toLocaleString() : '—'}
                           </td>
-                          <td style={{ padding: '0.75rem' }}>
+                          <td style={{ padding: '0.75rem', textAlign: 'right' }}>
                             <button className="btn-secondary" style={{ padding: '0.3rem 0.65rem', fontSize: '0.8rem' }} onClick={() => window.location.hash = `#/employer/submissions/${sub.submission_id}`}>View Details</button>
                           </td>
                         </tr>
@@ -1138,7 +1167,7 @@ export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreT
             {testDetail.questions && testDetail.questions.length > 0 && (
               <div className="flat-card" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
                 <h3>Questions ({testDetail.questions.length})</h3>
-                <div style={{ maxHeight: '400px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '1rem', paddingRight: '6px' }}>
+                <div className="no-scrollbar" style={{ maxHeight: '400px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '1rem', paddingRight: '6px' }}>
                   {testDetail.questions.map((q, idx) => (
                     <div key={q.id} className="flat-card" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', margin: 0 }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -1165,7 +1194,7 @@ export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreT
                       {q.type === 'CODING' && (
                         <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
                           <span style={{ fontWeight: 600 }}>Correct answer: </span>
-                          <code style={{ background: 'rgba(0,0,0,0.3)', padding: '0.2rem 0.5rem', borderRadius: '4px', fontSize: '0.85rem' }}>{q.correct_answer}</code>
+                          <code style={{ fontSize: '0.85rem' }}>{q.correct_answer}</code>
                         </div>
                       )}
                     </div>
@@ -1210,7 +1239,7 @@ export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreT
                 type="button"
                 className="btn-secondary"
                 onClick={() => setEditingScores(true)}
-                style={{ padding: '0.6rem 1.2rem', fontSize: '0.9rem' }}
+                style={{ alignSelf: 'flex-start', padding: '0.6rem 1.2rem', fontSize: '0.9rem' }}
               >
                 Edit Score
               </button>
@@ -1251,101 +1280,111 @@ export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreT
                 Adjust a question's score above, then hit Save to apply all changes at once.
               </div>
             )}
-            {Object.entries(selectedSubmission.submission_breakdown || {}).map(([qId, info], idx) => {
-              const submitted = (selectedSubmission.answers || {})[qId];
-              const question = (selectedSubmission.assignment?.test?.questions || []).find(q => String(q.id) === qId);
-              const editedVal = scoreEdits[qId] ?? info.points_earned;
-              const isCorrect = editingScores ? (Number(editedVal) >= info.points_possible) : info.is_correct;
-              return (
-                <div key={qId} className="flat-card" style={{ borderLeft: `4px solid ${isCorrect ? 'var(--success)' : 'var(--danger)'}`, display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 600 }}>Q{idx + 1}  ·  {info.type}</span>
-                    {editingScores ? (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                          <input
-                            type="number"
-                            min={0}
-                            max={info.points_possible}
-                            value={editedVal}
-                            onChange={(e) => {
-                              const v = Math.max(0, Math.min(info.points_possible, parseInt(e.target.value) || 0));
-                              setScoreEdits(prev => ({ ...prev, [qId]: v }));
-                            }}
-                            style={{
-                              width: '60px', padding: '0.3rem 0.5rem', borderRadius: '6px',
-                              border: `1px solid ${(scoreEdits[qId] ?? info.points_earned) !== info.points_earned ? 'var(--primary)' : 'var(--glass-border)'}`,
-                              fontSize: '0.85rem', fontWeight: 700, background: 'rgba(0, 0, 0, 0.03)',
-                            }}
-                          />
-                          <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>/ {info.points_possible} pts</span>
-                        </div>
-                        <span style={{ fontSize: '0.85rem', fontWeight: 700, color: isCorrect ? 'var(--success)' : 'var(--danger)' }}>
-                          {isCorrect ? '✓ Correct' : '✗ Wrong'}
-                        </span>
-                      </div>
-                    ) : (
-                      <span style={{ fontSize: '0.85rem', fontWeight: 700, color: info.is_correct ? 'var(--success)' : 'var(--danger)' }}>
-                        {info.points_earned}/{info.points_possible} pts  ·  {info.is_correct ? '✓ Correct' : '✗ Wrong'}
-                      </span>
-                    )}
-                    {info.manually_adjusted && (
-                      <span style={{ fontSize: '0.7rem', fontWeight: 600, padding: '0.15rem 0.5rem', borderRadius: '999px', background: 'rgba(245, 158, 11, 0.15)', color: '#d97706' }}>Adjusted</span>
-                    )}
-                  </div>
-                  {question && <div style={{ fontSize: '0.95rem', fontWeight: '500', marginBottom: '0.5rem' }}><MarkdownContent content={question.content} /></div>}
-                  
-                  {/* MCQ Options with highlight */}
-                  {question && info.type === 'MCQ' && question.options && (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', marginTop: '0.5rem', marginBottom: '0.5rem' }}>
-                      {Object.entries(question.options).sort().map(([key, val]) => {
-                        const isCandidateChoice = submitted === key;
-                        const isCorrectChoice = info.correct_answer === key;
-                        
-                        let bg = 'rgba(0, 0, 0, 0.01)';
-                        let border = '1px solid var(--glass-border)';
-                        let color = 'var(--text-main)';
-                        
-                        if (isCorrectChoice) {
-                          bg = 'rgba(16, 185, 129, 0.08)';
-                          border = '1px solid rgba(16, 185, 129, 0.3)';
-                          color = 'var(--success)';
-                        } else if (isCandidateChoice && !info.is_correct) {
-                          bg = 'rgba(239, 68, 68, 0.08)';
-                          border = '1px solid rgba(239, 68, 68, 0.3)';
-                          color = 'var(--danger)';
-                        }
-                        
-                        return (
-                          <div key={key} style={{
-                            display: 'flex', alignItems: 'center', gap: '0.75rem',
-                            padding: '0.45rem 0.75rem', borderRadius: '6px',
-                            background: bg, border: border, color: color
-                          }}>
-                            <span style={{ fontWeight: 700, fontSize: '0.85rem', minWidth: '18px' }}>{key}</span>
-                            <span style={{ fontSize: '0.9rem', flex: 1 }}>{val}</span>
+            {Object.keys(selectedSubmission.submission_breakdown || {}).length > 0 && (
+              <div className="flat-card" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                <h3>Questions ({Object.keys(selectedSubmission.submission_breakdown || {}).length})</h3>
+                <div className="no-scrollbar" style={{ maxHeight: 'calc(100vh - 360px)', minHeight: '360px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '1rem', paddingRight: '6px' }}>
+                  {Object.entries(selectedSubmission.submission_breakdown || {}).map(([qId, info], idx) => {
+                    const submitted = (selectedSubmission.answers || {})[qId];
+                    const question = (selectedSubmission.assignment?.test?.questions || []).find(q => String(q.id) === qId);
+                    const editedVal = scoreEdits[qId] ?? info.points_earned;
+                    const earned = editingScores ? Number(editedVal) : info.points_earned;
+                    const cardColor = gradeColor(info.points_possible > 0 ? earned / info.points_possible : 0);
+                    return (
+                      <div key={qId} className="flat-card" style={{ borderLeft: `4px solid ${cardColor}`, display: 'flex', flexDirection: 'column', gap: '0.75rem', margin: 0 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+                          <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 600 }}>Q{idx + 1}  ·  {info.type}</span>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                            {editingScores ? (
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={info.points_possible}
+                                  value={editedVal}
+                                  onChange={(e) => setScoreEdits(prev => ({ ...prev, [qId]: e.target.value }))}
+                                  onBlur={() => {
+                                    const num = parseInt(scoreEdits[qId], 10);
+                                    const v = Number.isNaN(num) ? 0 : Math.max(0, Math.min(info.points_possible, num));
+                                    setScoreEdits(prev => ({ ...prev, [qId]: v }));
+                                  }}
+                                  style={{
+                                    width: '60px', padding: '0.3rem 0.5rem', borderRadius: '6px',
+                                    border: `1px solid ${Number(scoreEdits[qId] ?? info.points_earned) !== info.points_earned ? 'var(--primary)' : 'var(--glass-border)'}`,
+                                    fontSize: '0.85rem', fontWeight: 700, background: 'rgba(0, 0, 0, 0.03)',
+                                  }}
+                                />
+                                <span style={{ fontSize: '0.85rem', fontWeight: 700, color: cardColor }}>/ {info.points_possible} pts</span>
+                              </div>
+                            ) : (
+                              <span style={{ fontSize: '0.85rem', fontWeight: 700, color: cardColor }}>
+                                {info.points_earned}/{info.points_possible} pts
+                              </span>
+                            )}
+                            {info.manually_adjusted && (
+                              <span style={{ fontSize: '0.7rem', fontWeight: 600, padding: '0.15rem 0.5rem', borderRadius: '999px', background: 'rgba(245, 158, 11, 0.15)', color: '#d97706' }}>Adjusted</span>
+                            )}
                           </div>
-                        );
-                      })}
-                    </div>
-                  )}
+                        </div>
+                        {question && <div style={{ fontSize: '0.95rem', fontWeight: '500', marginBottom: '0.5rem' }}><MarkdownContent content={question.content} /></div>}
 
-                  {/* Coding Answer */}
-                  {info.type === 'CODING' && (
-                    <div style={{ marginTop: '0.5rem' }}>
-                      <div style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginBottom: '0.25rem' }}>Candidate's implementation</div>
-                      <pre style={{
-                        background: 'rgba(0, 0, 0, 0.03)', padding: '1rem', borderRadius: '8px',
-                        border: '1px solid var(--glass-border)', fontSize: '0.85rem', fontFamily: 'monospace',
-                        overflowX: 'auto', whiteSpace: 'pre-wrap', margin: 0
-                      }}>
-                        {submitted ? submitted : <em style={{ opacity: 0.6 }}>No code submitted</em>}
-                      </pre>
-                    </div>
-                  )}
+                        {/* MCQ Options with highlight */}
+                        {question && info.type === 'MCQ' && question.options && (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', marginTop: '0.5rem', marginBottom: '0.5rem' }}>
+                            {Object.entries(question.options).sort().map(([key, val]) => {
+                              const isCandidateChoice = submitted === key;
+                              const isCorrectChoice = info.correct_answer === key;
+
+                              let bg = 'rgba(0, 0, 0, 0.01)';
+                              let border = '1px solid var(--glass-border)';
+                              let color = 'var(--text-main)';
+
+                              if (isCorrectChoice) {
+                                bg = 'rgba(16, 185, 129, 0.08)';
+                                border = '1px solid rgba(16, 185, 129, 0.3)';
+                                color = 'var(--success)';
+                              } else if (isCandidateChoice && !info.is_correct) {
+                                bg = 'rgba(239, 68, 68, 0.08)';
+                                border = '1px solid rgba(239, 68, 68, 0.3)';
+                                color = 'var(--danger)';
+                              }
+
+                              return (
+                                <div key={key} style={{
+                                  display: 'flex', alignItems: 'center', gap: '0.75rem',
+                                  padding: '0.45rem 0.75rem', borderRadius: '6px',
+                                  background: bg, border: border, color: color
+                                }}>
+                                  <span style={{ fontWeight: 700, fontSize: '0.85rem', minWidth: '18px' }}>{key}</span>
+                                  <span style={{ fontSize: '0.9rem', flex: 1 }}>{val}</span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        {/* Coding Answer */}
+                        {info.type === 'CODING' && (
+                          <div style={{ marginTop: '0.5rem' }}>
+                            <div style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginBottom: '0.25rem' }}>Candidate's implementation</div>
+                            <pre style={{
+                              background: 'rgba(0, 0, 0, 0.03)', padding: '1rem', borderRadius: '8px',
+                              border: '1px solid var(--glass-border)', fontSize: '0.85rem', fontFamily: 'monospace',
+                              overflowX: 'auto', whiteSpace: 'pre-wrap', margin: 0
+                            }}>
+                              {submitted ? submitted : <em style={{ opacity: 0.6 }}>No code submitted</em>}
+                            </pre>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
-              );
-            })}
+              </div>
+            )}
+            {Object.keys(selectedSubmission.submission_breakdown || {}).length === 0 && !loadingSub && (
+              <div style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '2rem' }}>No questions found for this submission.</div>
+            )}
           </div>
         )}
       </div>
