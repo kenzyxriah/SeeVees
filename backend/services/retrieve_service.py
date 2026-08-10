@@ -1,15 +1,18 @@
 import uuid
+import json
 from typing import Any, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import select, or_
 from sqlalchemy.orm import selectinload
 from fastapi import HTTPException, status
 
 from common.logger import logger
+from common import shared
 from services.utils import paginate_query
 from models.test import Test
 from models.submission import Submission
 from models.assignment import TestAssignment
+from models.question_bank import QuestionTemplate
 
 
 async def get_test_by_id(
@@ -207,4 +210,184 @@ async def get_submission_by_id(
 
     logger.info(f"Submission {submission_id} retrieved successfully")
     return submission
+
+
+async def get_question_template_by_id(
+    db: AsyncSession,
+    template_id: uuid.UUID,
+    employer_id: uuid.UUID,
+) -> QuestionTemplate:
+    """
+    Retrieve a single question template owned by an employer.
+
+    Args:
+        db (AsyncSession): Database session.
+        template_id (uuid.UUID): Primary key template ID.
+        employer_id (uuid.UUID): Employer User ID.
+
+    Returns:
+        QuestionTemplate: Full QuestionTemplate model instance.
+
+    Raises:
+        HTTPException: If the template is not found or not owned by the employer.
+    """
+    stmt = select(QuestionTemplate).where(QuestionTemplate.id == template_id)
+    result = await db.execute(stmt)
+    template = result.scalar_one_or_none()
+
+    if not template:
+        raise HTTPException(status_code=404, detail="Question template not found")
+
+    if template.created_by_id != employer_id:
+        raise HTTPException(
+            status_code=403,
+            detail="Access denied: You are not the owner of this question template"
+        )
+
+    logger.info(f"Question template ID {template_id} retrieved successfully")
+    return template
+
+
+async def get_all_question_templates(
+    db: AsyncSession,
+    employer_id: uuid.UUID,
+    category: Optional[str] = None,
+    difficulty: Optional[str] = None,
+    search: Optional[str] = None,
+    start: int = 0,
+    limit: int = 30,
+) -> dict[str, Any]:
+    """
+    Retrieve a paginated list of question templates for an employer with optional filters.
+
+    Args:
+        db (AsyncSession): Database session.
+        employer_id (uuid.UUID): Employer User ID.
+        category (Optional[str]): Filter by category label.
+        difficulty (Optional[str]): Filter by difficulty label.
+        search (Optional[str]): Substring search against title or content.
+        start (int, optional): Starting offset index. Defaults to 0.
+        limit (int, optional): Maximum items to return. Defaults to 30.
+
+    Returns:
+        dict[str, Any]: Dictionary containing total_count and items summary.
+    """
+    stmt = (
+        select(QuestionTemplate)
+        .where(QuestionTemplate.created_by_id == employer_id)
+        .order_by(QuestionTemplate.created_at.desc())
+    )
+
+    if category:
+        stmt = stmt.where(QuestionTemplate.category == category)
+
+    if difficulty:
+        stmt = stmt.where(QuestionTemplate.difficulty == difficulty)
+
+    if search:
+        pattern = f"%{search}%"
+        stmt = stmt.where(
+            or_(
+                QuestionTemplate.title.ilike(pattern),
+                QuestionTemplate.content.ilike(pattern),
+            )
+        )
+
+    paginated_res = await paginate_query(db, stmt, start=start, limit=limit)
+    raw_templates: list[QuestionTemplate] = paginated_res["items"]
+
+    summary_items = [
+        {
+            "id": str(template.id),
+            "title": template.title,
+            "category": template.category,
+            "difficulty": template.difficulty,
+            "type": template.type,
+            "content": template.content,
+            "options": template.options,
+            "test_cases": template.test_cases,
+            "correct_answer": template.correct_answer,
+            "points": template.points,
+            "created_at": template.created_at,
+        }
+        for template in raw_templates
+    ]
+
+    logger.info(f"Retrieved question templates offset {start}, limit {limit} (Total: {paginated_res['total_count']})")
+
+    return {
+        "total_count": paginated_res["total_count"],
+        "items": summary_items,
+    }
+
+
+async def get_template_filters(
+    db: AsyncSession,
+    employer_id: uuid.UUID,
+) -> dict[str, list[str]]:
+    """
+    Retrieve the distinct categories and difficulties used by an employer's templates.
+
+    Args:
+        db (AsyncSession): Database session.
+        employer_id (uuid.UUID): Employer User ID.
+
+    Returns:
+        dict[str, list[str]]: Dictionary with 'categories' and 'difficulties' lists.
+    """
+    cache_key = f"template_filters:{employer_id}"
+    if shared.redis_client:
+        cached = await shared.redis_client.get(cache_key)
+        if cached:
+            logger.info(f"Template filters served from cache for Employer {employer_id}")
+            return json.loads(cached)
+
+    categories_stmt = (
+        select(QuestionTemplate.category)
+        .where(QuestionTemplate.created_by_id == employer_id)
+        .distinct()
+        .order_by(QuestionTemplate.category)
+    )
+    difficulties_stmt = (
+        select(QuestionTemplate.difficulty)
+        .where(QuestionTemplate.created_by_id == employer_id)
+        .distinct()
+        .order_by(QuestionTemplate.difficulty)
+    )
+
+    categories = (await db.execute(categories_stmt)).scalars().all()
+    difficulties = (await db.execute(difficulties_stmt)).scalars().all()
+
+    filters = {
+        "categories": list(categories),
+        "difficulties": list(difficulties),
+    }
+
+    if shared.redis_client:
+        await shared.redis_client.set(cache_key, json.dumps(filters))
+
+    logger.info(f"Retrieved template filters for Employer {employer_id}")
+    return filters
+
+
+async def recreate_template_filters_cache(
+    db: AsyncSession,
+    employer_id: uuid.UUID,
+):
+    """
+    Invalidate and immediately rebuild the template filters cache for an employer.
+
+    Args:
+        db (AsyncSession): Database session.
+        employer_id (uuid.UUID): Employer User ID.
+
+    Raises:
+        Exception: Re-raises any database error so callers surface it instead of swallowing it.
+    """
+    if shared.redis_client:
+        await shared.redis_client.delete(f"template_filters:{employer_id}")
+
+    await get_template_filters(db, employer_id)
+    logger.info(f"Recreated template filters cache for Employer {employer_id}")
+    return 
 

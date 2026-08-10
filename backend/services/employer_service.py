@@ -16,9 +16,10 @@ from core.config import BASE_URL
 from services.utils import paginate_query, compute_signature
 from models.test import Test
 from models.question import Question
+from models.question_bank import QuestionTemplate
 from models.assignment import TestAssignment, AssignmentStatusEnum
 from models.submission import Submission
-from services.retrieve_service import get_test_by_id
+from services.retrieve_service import get_test_by_id, get_question_template_by_id, recreate_template_filters_cache
 import pandas as pd
 from fastapi import BackgroundTasks
 from services.email_service import send_email
@@ -520,6 +521,263 @@ def create_share_link(test_id: int, expires_at: datetime, password: Optional[str
         "pwd_hash": pwd_hash,
         "signature": signature
     }
+
+
+async def clear_template_filters_cache(employer_id: uuid.UUID) -> None:
+    """
+    Invalidate the cached template filters for an employer in Redis.
+
+    Args:
+        employer_id (uuid.UUID): Employer User ID.
+    """
+    if shared.redis_client:
+        logger.info(f"Clearing template cache for {employer_id}")
+        await shared.redis_client.delete(f"template_filters:{employer_id}")
+
+
+def _validate_category_name(category: str) -> None:
+    """
+    Reject category labels that would break URL path routing.
+
+    Args:
+        category (str): Category label to validate.
+
+    Raises:
+        HTTPException: 400 if the label contains a '/' character.
+    """
+    if "/" in category:
+        raise HTTPException(
+            status_code=400,
+            detail="Category name cannot contain a '/' character"
+        )
+
+
+async def create_question_template(
+    db: AsyncSession,
+    employer_id: uuid.UUID,
+    title: str,
+    category: str,
+    difficulty: str,
+    type: str,
+    content: str,
+    correct_answer: str,
+    points: int,
+    options: Optional[dict[str, Any]] = None,
+    test_cases: Optional[dict[str, Any]] = None,
+) -> QuestionTemplate:
+    """
+    Create a reusable question template in the employer's question bank.
+
+    Args:
+        db (AsyncSession): Database session.
+        employer_id (uuid.UUID): Employer User ID.
+        title (str): Template title.
+        category (str): User-defined category label.
+        difficulty (str): User-defined difficulty label.
+        type (str): Question type ('MCQ', 'CODING').
+        content (str): Question content.
+        correct_answer (str): Expected answer.
+        points (int): Points the question is worth.
+        options (Optional[dict]): MCQ options keyed by letter.
+        test_cases (Optional[dict]): Coding test cases.
+
+    Returns:
+        QuestionTemplate: Created QuestionTemplate instance.
+    """
+    _validate_category_name(category)
+
+    template = QuestionTemplate(
+        created_by_id=employer_id,
+        title=title,
+        category=category,
+        difficulty=difficulty,
+        type=type,
+        content=content,
+        options=options,
+        test_cases=test_cases,
+        correct_answer=correct_answer,
+        points=points,
+    )
+
+    db.add(template)
+    await db.flush()
+    await db.refresh(template)
+    await clear_template_filters_cache(employer_id)
+    logger.info(f"Question template created: ID {template.id}, Title: '{title}' by Employer {employer_id}")
+    return template
+
+
+async def update_question_template(
+    db: AsyncSession,
+    template_id: uuid.UUID,
+    employer_id: uuid.UUID,
+    title: str,
+    category: str,
+    difficulty: str,
+    content: str,
+    correct_answer: str,
+    points: int,
+    type: Optional[str] = None,
+    options: Optional[dict[str, Any]] = None,
+    test_cases: Optional[dict[str, Any]] = None,
+) -> QuestionTemplate:
+    """
+    Update the editable fields of a question template owned by an employer.
+
+    Args:
+        db (AsyncSession): Database session.
+        template_id (uuid.UUID): Primary key template ID.
+        employer_id (uuid.UUID): Employer User ID.
+        title (str): New template title.
+        category (str): New category label.
+        difficulty (str): New difficulty label.
+        content (str): New question content.
+        correct_answer (str): New expected answer.
+        points (int): New points value.
+        type (Optional[str]): Question type ('MCQ', 'CODING').
+        options (Optional[dict]): MCQ options keyed by letter.
+        test_cases (Optional[dict]): Coding test cases.
+
+    Returns:
+        QuestionTemplate: Updated QuestionTemplate instance.
+    """
+    template = await get_question_template_by_id(db, template_id, employer_id)
+
+    _validate_category_name(category)
+
+    template.title = title
+    template.category = category
+    template.difficulty = difficulty
+    template.content = content
+    template.correct_answer = correct_answer
+    template.points = points
+    if type is not None:
+        template.type = type
+    if options is not None:
+        template.options = options
+    if test_cases is not None:
+        template.test_cases = test_cases
+
+    db.add(template)
+    await db.flush()
+    await db.refresh(template)
+    await clear_template_filters_cache(employer_id)
+    logger.info(f"Updated question template ID {template_id}: title='{title}'")
+    return template
+
+
+async def delete_question_template(
+    db: AsyncSession,
+    template_id: uuid.UUID,
+    employer_id: uuid.UUID,
+) -> bool:
+    """
+    Delete a single question template owned by an employer.
+
+    Args:
+        db (AsyncSession): Database session.
+        template_id (uuid.UUID): Primary key template ID.
+        employer_id (uuid.UUID): Employer User ID.
+
+    Returns:
+        bool: True on success.
+    """
+    template = await get_question_template_by_id(db, template_id, employer_id)
+    await db.delete(template)
+    await db.flush()
+    await clear_template_filters_cache(employer_id)
+    logger.info(f"Question template ID {template_id} deleted by Employer {employer_id}")
+    return True
+
+
+async def delete_question_category(
+    db: AsyncSession,
+    employer_id: uuid.UUID,
+    category: str,
+) -> int:
+    """
+    Delete an entire category along with all question templates under it.
+
+    Args:
+        db (AsyncSession): Database session.
+        employer_id (uuid.UUID): Employer User ID.
+        category (str): Category label to delete.
+
+    Returns:
+        int: Number of deleted question templates.
+    """
+    stmt = select(QuestionTemplate).where(
+        QuestionTemplate.created_by_id == employer_id,
+        QuestionTemplate.category == category,
+    )
+    result = await db.execute(stmt)
+    templates = result.scalars().all()
+
+    for template in templates:
+        await db.delete(template)
+
+    await db.flush()
+    await clear_template_filters_cache(employer_id)
+    logger.info(f"Category '{category}' deleted for Employer {employer_id} ({len(templates)} templates)")
+    return len(templates)
+
+
+async def rename_question_category(
+    db: AsyncSession,
+    employer_id: uuid.UUID,
+    old_category: str,
+    new_category: str,
+) -> int:
+    """
+    Rename a category label across all of an employer's question templates.
+
+    Unlike deletion (which is idempotent and silently succeeds when the
+    category is missing), this operation raises an exception when the source
+    category does not exist and propagates any database error so the caller
+    can surface it to the UI.
+
+    Args:
+        db (AsyncSession): Database session.
+        employer_id (uuid.UUID): Employer User ID.
+        old_category (str): Current category label to rename.
+        new_category (str): New category label.
+
+    Returns:
+        int: Number of question templates relabeled.
+
+    Raises:
+        HTTPException: 400 if the new category is empty or identical to the old one.
+        HTTPException: 404 if the employer has no templates under the source category.
+    """
+    new_category = new_category.strip()
+    if not new_category:
+        raise HTTPException(status_code=400, detail="New category name cannot be empty")
+
+    if new_category == old_category:
+        raise HTTPException(status_code=400, detail="New category name must be different from the current name")
+
+    _validate_category_name(new_category)
+
+    count_stmt = select(QuestionTemplate).where(
+        QuestionTemplate.created_by_id == employer_id,
+        QuestionTemplate.category == old_category,
+    )
+    templates = (await db.execute(count_stmt)).scalars().all()
+
+    if not templates:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Category '{old_category}' not found"
+        )
+
+    for template in templates:
+        template.category = new_category
+        db.add(template)
+
+    await db.flush()
+    await recreate_template_filters_cache(db, employer_id)
+    logger.info(f"Category '{old_category}' renamed to '{new_category}' for Employer {employer_id} ({len(templates)} templates)")
+    return len(templates)
 
 
 

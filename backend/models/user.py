@@ -22,6 +22,7 @@ class User(Base):
     created_at: dt = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
     created_tests = relationship("Test", back_populates="creator", cascade="all, delete-orphan")
+    question_templates = relationship("QuestionTemplate", back_populates="creator", cascade="all, delete-orphan")
 
     def __init__(
         self,
