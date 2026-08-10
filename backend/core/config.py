@@ -23,6 +23,8 @@ POSTGRES_DB: str = config("POSTGRES_DB")
 POSTGRES_URL: str = f"postgresql+asyncpg://{POSTGRES_USER}:{POSTGRES_PASSWORD}@{POSTGRES_HOST}:{POSTGRES_PORT}/{POSTGRES_DB}"
 
 RESEND_API_KEY: str = config("RESEND_API_KEY", default="")
+GROQ_API_KEY: str = config("GROQ_API_KEY", default="")
+HF_TOKEN: str = config("HF_TOKEN", default="")
 
 SMTP_SERVER: str = config("SMTP_SERVER", default="smtp.gmail.com")
 SENDER_EMAIL: str = config("SENDER_EMAIL", default="")
