@@ -19,7 +19,9 @@ from models.question import Question
 from models.question_bank import QuestionTemplate
 from models.assignment import TestAssignment, AssignmentStatusEnum
 from models.submission import Submission
-from services.retrieve_service import get_test_by_id, get_question_template_by_id, recreate_template_filters_cache
+from services.retrieve_service import (get_test_by_id, get_question_template_by_id,
+                                       get_submission_by_id,
+                                       recreate_template_filters_cache)
 import pandas as pd
 from fastapi import BackgroundTasks
 from services.email_service import send_email
@@ -329,6 +331,70 @@ async def get_test_submissions(
     }
 
 
+async def update_submission_scores(
+    db: AsyncSession,
+    submission_id: uuid.UUID,
+    employer_id: uuid.UUID,
+    scores: dict[str, int],
+) -> Submission:
+    """
+    Override the awarded points for individual questions in a submission, in one batch.
+
+    All score changes are applied together in a single database update
+
+    Args:
+        db (AsyncSession): Database session.
+        submission_id (uuid.UUID): Primary key submission ID.
+        employer_id (uuid.UUID): Employer User ID (must own the test).
+        scores (dict[str, int]): Mapping of question_id (string) to the new points earned.
+
+    Returns:
+        Submission: Updated Submission instance.
+
+    Raises:
+        HTTPException: 400 if a score is below 0 or above that question's total points.
+            Question ids not present in the submission are skipped.
+    """
+    submission = await get_submission_by_id(db, submission_id, user_id=employer_id)
+
+    breakdown = dict(submission.submission_breakdown or {})
+
+    for q_id, new_points in scores.items():
+        if new_points < 0:
+            raise HTTPException(
+                status_code=400,
+                detail="Score cannot be less than 0"
+            )
+
+        entry = breakdown.get(q_id)
+        if not entry: continue
+        points_possible = entry.get("points_possible", 0)
+
+        if new_points > points_possible:
+            raise HTTPException(
+                status_code=400,
+                detail="Score cannot exceed the question's total points"
+            )
+
+        entry = dict(entry)
+        entry["points_earned"] = new_points
+        entry["is_correct"] = new_points >= points_possible
+        entry["manually_adjusted"] = True
+        breakdown[q_id] = entry
+
+    submission.submission_breakdown = breakdown
+    submission.score = sum(entry["points_earned"] for entry in breakdown.values())
+
+    pass_score = submission.assignment.test.pass_score
+    submission.is_passed = (submission.score >= pass_score) if pass_score is not None else True
+
+    db.add(submission)
+    await db.flush()
+    await db.refresh(submission)
+    logger.info(f"Submission {submission_id} scores updated by Employer {employer_id} ({len(scores)} question(s))")
+    return submission
+
+
 async def export_submissions_to_csv(
     db: AsyncSession,
     test_id: int,
@@ -539,17 +605,11 @@ def _validate_category_name(category: str) -> None:
     """
     Reject category labels that would break URL path routing.
 
-    Args:
-        category (str): Category label to validate.
-
     Raises:
         HTTPException: 400 if the label contains a '/' character.
     """
-    if "/" in category:
-        raise HTTPException(
-            status_code=400,
-            detail="Category name cannot contain a '/' character"
-        )
+    if "/" in category: 
+        raise HTTPException(status_code=400, detail="Category name cannot contain a '/' character")
 
 
 async def create_question_template(

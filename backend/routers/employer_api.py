@@ -21,6 +21,7 @@ from services.employer_service import (
     duplicate_test,
     update_test_metadata,
     create_share_link,
+    update_submission_scores,
 )
 from services.email_service import send_email
 from core.config import BASE_URL
@@ -80,6 +81,12 @@ class ShareLinkRequest(BaseModel):
     test_id: int
     expires_at: datetime
     password: Optional[str] = None
+
+    class Config:
+        extra = "forbid"
+        
+class UpdateSubmissionScoresRequest(BaseModel):
+    scores: dict[str, int] = Field(..., min_length=1)
 
     class Config:
         extra = "forbid"
@@ -334,6 +341,44 @@ async def fetch_submission_for_employer(
         return generate_route_error_response(route_label="Error retrieving submission", exc=e,
             fallback_message="Could not retrieve submission.",
             allowed_details=["Submission not found", "Access denied: You are not authorized to view this submission"]
+        )
+
+
+
+@router.patch("/submissions/{submission_id}/scores")
+async def update_employer_submission_scores(
+    submission_id: uuid.UUID,
+    request: UpdateSubmissionScoresRequest,
+    current_user: User = Depends(require_role(["EMPLOYER"])),
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Override awarded points for individual questions in a submission in one batch.
+    """
+    try:
+        submission = await update_submission_scores(
+            db=db,
+            submission_id=submission_id,
+            employer_id=current_user.user_id,
+            scores=request.scores,
+        )
+        return generate_response(
+            entity={
+                "submission_id": str(submission.id),
+                "score": submission.score,
+                "is_passed": submission.is_passed,
+                "submission_breakdown": submission.submission_breakdown,
+            },
+            message="Submission scores updated successfully"
+        )
+    except Exception as e:
+        logger.exception("Cannot update submission scores")
+        return generate_route_error_response(route_label="Error updating submission scores", exc=e,
+            fallback_message="Could not update submission scores.",
+            allowed_details=[
+                "Score cannot be less than 0",
+                "Score cannot exceed the question's total points",
+            ]
         )
 
 

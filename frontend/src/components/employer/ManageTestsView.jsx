@@ -36,6 +36,11 @@ export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreT
   const [hasMoreSubmissions, setHasMoreSubmissions] = useState(true);
   const [loadingMoreSubmissions, setLoadingMoreSubmissions] = useState(false);
 
+  const [scoreEdits, setScoreEdits] = useState({});
+  const [savingScores, setSavingScores] = useState(false);
+  const [scoreError, setScoreError] = useState('');
+  const [editingScores, setEditingScores] = useState(false);
+
   const [shareModal, setShareModal] = useState({
     isOpen: false,
     testId: null,
@@ -376,6 +381,65 @@ export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreT
       if (hasMoreTests && !loadingMoreTests) {
         loadMoreTests();
       }
+    }
+  };
+
+  useEffect(() => {
+    if (!selectedSubmission?.submission_breakdown) return;
+    const init = {};
+    Object.entries(selectedSubmission.submission_breakdown).forEach(([qId, info]) => {
+      init[qId] = info.points_earned;
+    });
+    setScoreEdits(init);
+    setScoreError('');
+    setEditingScores(false);
+  }, [selectedSubmission?.submission_id]);
+
+  const hasScoreChanges = selectedSubmission
+    ? Object.entries(scoreEdits).some(([qId, v]) => v !== (selectedSubmission.submission_breakdown?.[qId]?.points_earned))
+    : false;
+
+  const resetScoreChanges = () => {
+    if (!selectedSubmission?.submission_breakdown) return;
+    const init = {};
+    Object.entries(selectedSubmission.submission_breakdown).forEach(([qId, info]) => {
+      init[qId] = info.points_earned;
+    });
+    setScoreEdits(init);
+    setScoreError('');
+  };
+
+  const cancelScoreEditing = () => {
+    resetScoreChanges();
+    setEditingScores(false);
+  };
+
+  const saveScoreChanges = async () => {
+    if (!selectedSubmission) return;
+    const breakdown = selectedSubmission.submission_breakdown || {};
+    for (const [qId, val] of Object.entries(scoreEdits)) {
+      const possible = breakdown[qId]?.points_possible || 0;
+      if (val < 0 || val > possible) {
+        setScoreError(`Score must be between 0 and ${possible} for this question.`);
+        return;
+      }
+    }
+    setSavingScores(true);
+    setScoreError('');
+    try {
+      const subId = selectedSubmission.id || selectedSubmission.submission_id;
+      const res = await api.patch(`/employer/submissions/${subId}/scores`, { scores: scoreEdits });
+      if (res.data.succeeded) {
+        setSelectedSubmission({ ...selectedSubmission, ...res.data.entity });
+        setEditingScores(false);
+        setInfoModal({ isOpen: true, title: 'Scores Updated', message: res.data.message });
+      } else {
+        setScoreError(res.data.message || 'Could not update scores.');
+      }
+    } catch (e) {
+      setScoreError('Failed to update scores: ' + getErrorMessage(e));
+    } finally {
+      setSavingScores(false);
     }
   };
 
@@ -1141,16 +1205,93 @@ export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreT
                 </span>
               </div>
             </div>
+            {!editingScores ? (
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => setEditingScores(true)}
+                style={{ padding: '0.6rem 1.2rem', fontSize: '0.9rem' }}
+              >
+                Edit Score
+              </button>
+            ) : (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  disabled={savingScores}
+                  onClick={cancelScoreEditing}
+                  style={{ padding: '0.6rem 1.2rem', fontSize: '0.9rem' }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  disabled={!hasScoreChanges || savingScores}
+                  onClick={resetScoreChanges}
+                  style={{ padding: '0.6rem 1.2rem', fontSize: '0.9rem' }}
+                >
+                  Reset
+                </button>
+                <button
+                  type="button"
+                  className="btn-primary"
+                  disabled={!hasScoreChanges || savingScores}
+                  onClick={saveScoreChanges}
+                  style={{ padding: '0.6rem 1.2rem', fontSize: '0.9rem' }}
+                >
+                  {savingScores ? 'Saving...' : 'Save Score Changes'}
+                </button>
+              </div>
+            )}
+            {editingScores && scoreError && <div style={{ color: 'var(--danger)', fontSize: '0.85rem', width: '100%' }}>{scoreError}</div>}
+            {editingScores && !hasScoreChanges && !scoreError && (
+              <div style={{ color: 'var(--text-muted)', fontSize: '0.8rem', width: '100%' }}>
+                Adjust a question's score above, then hit Save to apply all changes at once.
+              </div>
+            )}
             {Object.entries(selectedSubmission.submission_breakdown || {}).map(([qId, info], idx) => {
               const submitted = (selectedSubmission.answers || {})[qId];
               const question = (selectedSubmission.assignment?.test?.questions || []).find(q => String(q.id) === qId);
+              const editedVal = scoreEdits[qId] ?? info.points_earned;
+              const isCorrect = editingScores ? (Number(editedVal) >= info.points_possible) : info.is_correct;
               return (
-                <div key={qId} className="flat-card" style={{ borderLeft: `4px solid ${info.is_correct ? 'var(--success)' : 'var(--danger)'}`, display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                <div key={qId} className="flat-card" style={{ borderLeft: `4px solid ${isCorrect ? 'var(--success)' : 'var(--danger)'}`, display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 600 }}>Q{idx + 1}  ·  {info.type}</span>
-                    <span style={{ fontSize: '0.85rem', fontWeight: 700, color: info.is_correct ? 'var(--success)' : 'var(--danger)' }}>
-                      {info.points_earned}/{info.points_possible} pts  ·  {info.is_correct ? '✓ Correct' : '✗ Wrong'}
-                    </span>
+                    {editingScores ? (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                          <input
+                            type="number"
+                            min={0}
+                            max={info.points_possible}
+                            value={editedVal}
+                            onChange={(e) => {
+                              const v = Math.max(0, Math.min(info.points_possible, parseInt(e.target.value) || 0));
+                              setScoreEdits(prev => ({ ...prev, [qId]: v }));
+                            }}
+                            style={{
+                              width: '60px', padding: '0.3rem 0.5rem', borderRadius: '6px',
+                              border: `1px solid ${(scoreEdits[qId] ?? info.points_earned) !== info.points_earned ? 'var(--primary)' : 'var(--glass-border)'}`,
+                              fontSize: '0.85rem', fontWeight: 700, background: 'rgba(0, 0, 0, 0.03)',
+                            }}
+                          />
+                          <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>/ {info.points_possible} pts</span>
+                        </div>
+                        <span style={{ fontSize: '0.85rem', fontWeight: 700, color: isCorrect ? 'var(--success)' : 'var(--danger)' }}>
+                          {isCorrect ? '✓ Correct' : '✗ Wrong'}
+                        </span>
+                      </div>
+                    ) : (
+                      <span style={{ fontSize: '0.85rem', fontWeight: 700, color: info.is_correct ? 'var(--success)' : 'var(--danger)' }}>
+                        {info.points_earned}/{info.points_possible} pts  ·  {info.is_correct ? '✓ Correct' : '✗ Wrong'}
+                      </span>
+                    )}
+                    {info.manually_adjusted && (
+                      <span style={{ fontSize: '0.7rem', fontWeight: 600, padding: '0.15rem 0.5rem', borderRadius: '999px', background: 'rgba(245, 158, 11, 0.15)', color: '#d97706' }}>Adjusted</span>
+                    )}
                   </div>
                   {question && <div style={{ fontSize: '0.95rem', fontWeight: '500', marginBottom: '0.5rem' }}><MarkdownContent content={question.content} /></div>}
                   
