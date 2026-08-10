@@ -73,7 +73,9 @@ class AssignTestRequest(BaseModel):
 
 class UpdateTestMetadataRequest(BaseModel):
     title: str = Field(..., min_length=4, max_length=255)
-    
+    duration_minutes: int | None = Field(None, ge=1, le=300)
+    pass_score: int | None = Field(None, ge=0)
+
     class Config:
         extra = "forbid"
 
@@ -175,7 +177,9 @@ async def update_metadata(
             db=db,
             test_id=test_id,
             employer_id=current_user.user_id,
-            title=request.title
+            title=request.title,
+            duration_minutes=request.duration_minutes,
+            pass_score=request.pass_score,
         )
         return generate_response(
             entity={
@@ -184,7 +188,7 @@ async def update_metadata(
                 "duration_minutes": test.duration_minutes,
                 "pass_score": test.pass_score,
             },
-            message="Test title updated successfully"
+            message="Test metadata updated successfully"
         )
     except Exception as e:
         logger.exception("Cannot update test metadata")

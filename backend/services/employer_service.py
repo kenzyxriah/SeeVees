@@ -543,25 +543,33 @@ async def update_test_metadata(
     test_id: int,
     employer_id: uuid.UUID,
     title: str,
+    duration_minutes: int | None = None,
+    pass_score: int | None = None,
 ) -> Test:
     """
-    Update test metadata .
+    Update test metadata.
 
     Args:
         db (AsyncSession): Database session.
         test_id (int): Test ID.
         employer_id (uuid.UUID): Employer User ID.
         title (str): New test title.
+        duration_minutes (Optional[int]): New test duration in minutes. Kept unchanged if None.
+        pass_score (Optional[int]): New passing score. Kept unchanged if None.
 
     Returns:
         Test: Updated test.
     """
     test = await get_test_by_id(db, test_id, employer_id)
     test.title = title
+    if duration_minutes is not None:
+        test.duration_minutes = duration_minutes
+    if pass_score is not None:
+        test.pass_score = pass_score
     db.add(test)
     await db.flush()
     await db.refresh(test)
-    logger.info(f"Updated metadata for Test ID {test_id}: title='{title}'")
+    logger.info(f"Updated metadata for Test ID {test_id}: title='{title}', duration={test.duration_minutes}, pass_score={test.pass_score}")
     return test
 
 

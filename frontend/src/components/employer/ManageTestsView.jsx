@@ -50,6 +50,8 @@ export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreT
 
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [newTitleVal, setNewTitleVal] = useState('');
+  const [newDurationVal, setNewDurationVal] = useState('');
+  const [newPassScoreVal, setNewPassScoreVal] = useState('');
 
   const [submissionsStart, setSubmissionsStart] = useState(0);
   const [hasMoreSubmissions, setHasMoreSubmissions] = useState(true);
@@ -507,10 +509,17 @@ export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreT
     if (!newTitleVal.trim() || !testDetail?.id) return;
     try {
       const res = await api.patch(`/employer/tests/${testDetail.id}/metadata`, {
-        title: newTitleVal.trim()
+        title: newTitleVal.trim(),
+        duration_minutes: newDurationVal === '' ? undefined : parseInt(newDurationVal, 10),
+        pass_score: newPassScoreVal === '' ? undefined : parseInt(newPassScoreVal, 10)
       });
       if (res.data.succeeded) {
-        setTestDetail(prev => ({ ...prev, title: res.data.entity.title }));
+        setTestDetail(prev => ({
+          ...prev,
+          title: res.data.entity.title,
+          duration_minutes: res.data.entity.duration_minutes,
+          pass_score: res.data.entity.pass_score
+        }));
         if (reload) {
           await reload();
         }
@@ -518,7 +527,7 @@ export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreT
         setInfoModal({
           isOpen: true,
           title: 'Success',
-          message: 'Quiz renamed successfully!'
+          message: 'Test metadata updated successfully!'
         });
       } else {
         setInfoModal({ isOpen: true, title: 'Error', message: res.data.message });
@@ -527,7 +536,7 @@ export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreT
       setInfoModal({
         isOpen: true,
         title: 'Error',
-        message: 'Failed to rename quiz: ' + getErrorMessage(err)
+        message: 'Failed to update test metadata: ' + getErrorMessage(err)
       });
     }
   };
@@ -777,7 +786,7 @@ export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreT
               <div className="flat-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '1rem' }}>
                 <div>
                   {isEditingTitle ? (
-                    <form onSubmit={handleRenameSubmit} style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', marginBottom: '0.5rem' }}>
+                    <form onSubmit={handleRenameSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginBottom: '0.5rem' }}>
                       <input
                         className="input-field"
                         value={newTitleVal}
@@ -786,8 +795,32 @@ export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreT
                         autoFocus
                         required
                       />
-                      <button type="submit" className="btn-primary" style={{ padding: '0.35rem 0.75rem', fontSize: '0.8rem' }}>Save</button>
-                      <button type="button" className="btn-secondary" style={{ padding: '0.35rem 0.75rem', fontSize: '0.8rem' }} onClick={() => setIsEditingTitle(false)}>Cancel</button>
+                      <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                        <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+                          Duration (mins)
+                          <input
+                            className="input-field"
+                            type="number"
+                            min="1"
+                            value={newDurationVal}
+                            onChange={(e) => setNewDurationVal(e.target.value)}
+                            style={{ width: '90px', padding: '0.3rem 0.5rem' }}
+                          />
+                        </label>
+                        <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+                          Pass score (pts)
+                          <input
+                            className="input-field"
+                            type="number"
+                            min="0"
+                            value={newPassScoreVal}
+                            onChange={(e) => setNewPassScoreVal(e.target.value)}
+                            style={{ width: '90px', padding: '0.3rem 0.5rem' }}
+                          />
+                        </label>
+                        <button type="submit" className="btn-primary" style={{ padding: '0.35rem 0.75rem', fontSize: '0.8rem' }}>Save</button>
+                        <button type="button" className="btn-secondary" style={{ padding: '0.35rem 0.75rem', fontSize: '0.8rem' }} onClick={() => setIsEditingTitle(false)}>Cancel</button>
+                      </div>
                     </form>
                   ) : (
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
@@ -796,6 +829,8 @@ export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreT
                         type="button"
                         onClick={() => {
                           setNewTitleVal(testDetail.title);
+                          setNewDurationVal(testDetail.duration_minutes != null ? String(testDetail.duration_minutes) : '');
+                          setNewPassScoreVal(testDetail.pass_score != null ? String(testDetail.pass_score) : '');
                           setIsEditingTitle(true);
                         }}
                         style={{
@@ -812,7 +847,7 @@ export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreT
                         }}
                         onMouseEnter={(e) => e.currentTarget.style.color = '#6366f1'}
                         onMouseLeave={(e) => e.currentTarget.style.color = 'var(--text-muted)'}
-                        title="Rename Test"
+                        title="Edit Test Details"
                       >
                         <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                           <path d="M12 20h9"/>
