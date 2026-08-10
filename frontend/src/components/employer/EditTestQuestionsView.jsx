@@ -3,6 +3,8 @@ import api from '../../utils/api';
 import { getErrorMessage } from '../../utils/errors';
 import ConfirmModal from '../ConfirmModal';
 import MarkdownEditor from '../MarkdownEditor';
+import AddToBankModal from './AddToBankModal';
+import TemplateImportPanel from './TemplateImportPanel';
 
 export default function EditTestQuestionsView({ test, onBack }) {
   const [questions, setQuestions] = useState([]);
@@ -11,6 +13,9 @@ export default function EditTestQuestionsView({ test, onBack }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [showConfirm, setShowConfirm] = useState(false);
+  const [addToBankQuestion, setAddToBankQuestion] = useState(null);
+  const [showImportPanel, setShowImportPanel] = useState(false);
+  const [infoModal, setInfoModal] = useState({ isOpen: false, title: '', message: '' });
 
   // Load current questions from the test detail endpoint
   useEffect(() => {
@@ -122,6 +127,7 @@ export default function EditTestQuestionsView({ test, onBack }) {
   const q = questions[activeQuestionIdx];
 
   return (
+    <>
     <form className="flat-card" style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }} onSubmit={handleSave}>
       <ConfirmModal
         isOpen={showConfirm}
@@ -142,6 +148,7 @@ export default function EditTestQuestionsView({ test, onBack }) {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <h4 style={{ margin: 0, fontSize: '1rem', fontWeight: 700 }}>Questions ({questions.length})</h4>
           <div style={{ display: 'flex', gap: '0.5rem' }}>
+            <button type="button" className="btn-secondary" style={{ padding: '0.5rem 1rem', fontSize: '0.85rem' }} onClick={() => setShowImportPanel(true)}>Import from Question Bank</button>
             <button type="button" className="btn-secondary" style={{ padding: '0.5rem 1rem', fontSize: '0.85rem' }} onClick={() => addQuestion('MCQ')}>+ Add MCQ</button>
             <button type="button" className="btn-secondary" style={{ padding: '0.5rem 1rem', fontSize: '0.85rem' }} onClick={() => addQuestion('CODING')}>+ Add Coding (Python)</button>
           </div>
@@ -169,9 +176,20 @@ export default function EditTestQuestionsView({ test, onBack }) {
           <div className="flat-card" style={{ background: 'rgba(99,102,241,0.04)', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h4>Question {activeQuestionIdx + 1} ({q.type})</h4>
-              <button type="button" className="btn-secondary" style={{ color: 'var(--danger)', padding: '0.25rem 0.5rem' }} onClick={() => removeQuestion(q.id)}>
-                Remove Question
-              </button>
+              <div style={{ display: 'flex', gap: '0.5rem' }}>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  style={{ padding: '0.25rem 0.5rem' }}
+                  onClick={() => setAddToBankQuestion(q)}
+                  title="Save this question as a reusable template"
+                >
+                  Add to Question Bank
+                </button>
+                <button type="button" className="btn-secondary" style={{ color: 'var(--danger)', padding: '0.25rem 0.5rem' }} onClick={() => removeQuestion(q.id)}>
+                  Remove Question
+                </button>
+              </div>
             </div>
             <div>
               <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.85rem' }}>Content</label>
@@ -231,6 +249,36 @@ export default function EditTestQuestionsView({ test, onBack }) {
       <button className="btn-primary" type="submit" disabled={saving} style={{ alignSelf: 'flex-start' }}>
         {saving ? 'Saving...' : 'Save Changes'}
       </button>
-    </form>
+      </form>
+      <AddToBankModal
+        isOpen={addToBankQuestion !== null}
+        question={addToBankQuestion}
+        onClose={() => setAddToBankQuestion(null)}
+        onSaved={(message) => {
+          setAddToBankQuestion(null);
+          setInfoModal({ isOpen: true, title: 'Saved to Question Bank', message });
+        }}
+      />
+      <TemplateImportPanel
+        isOpen={showImportPanel}
+        onClose={() => setShowImportPanel(false)}
+        onImport={(importedQs) => {
+          if (importedQs.length === 0) return;
+          setQuestions(prev => [...prev, ...importedQs]);
+          setActiveQuestionIdx(questions.length + importedQs.length - 1);
+          setShowImportPanel(false);
+          setInfoModal({ isOpen: true, title: 'Imported', message: `${importedQs.length} question(s) imported from your question bank.` });
+        }}
+      />
+      <ConfirmModal
+        isOpen={infoModal.isOpen}
+        title={infoModal.title}
+        message={infoModal.message}
+        confirmText="OK"
+        showCancel={false}
+        onConfirm={() => setInfoModal({ isOpen: false, title: '', message: '' })}
+        onCancel={() => setInfoModal({ isOpen: false, title: '', message: '' })}
+      />
+    </>
   );
 }
