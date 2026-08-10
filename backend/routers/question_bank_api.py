@@ -23,12 +23,12 @@ from services.retrieve_service import (
 
 
 class TemplatePayload(BaseModel):
-    type: Literal["MCQ", "CODING"]
+    type: Literal["MCQ", "CODING", "ESSAY"]
     title: str = Field(..., min_length=1, max_length=255)
     category: str = Field(..., min_length=1, max_length=100)
     difficulty: str = Field(..., min_length=1, max_length=100)
     content: str = Field(..., min_length=10)
-    correct_answer: str = Field(..., min_length=1)
+    correct_answer: str | None = Field(None, min_length=1)
     points: int = Field(..., ge=1)
     options: dict | None = None
     test_cases: dict | None = None

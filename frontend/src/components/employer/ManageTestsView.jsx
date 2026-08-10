@@ -1411,6 +1411,26 @@ export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreT
                             </pre>
                           </div>
                         )}
+
+                        {/* Essay Answer */}
+                        {info.type === 'ESSAY' && (
+                          <div style={{ marginTop: '0.5rem' }}>
+                            <div style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginBottom: '0.25rem' }}>Candidate's essay</div>
+                            <div style={{
+                              background: 'rgba(0, 0, 0, 0.03)', padding: '1rem', borderRadius: '8px',
+                              border: '1px solid var(--glass-border)', fontSize: '0.9rem', lineHeight: 1.6,
+                              whiteSpace: 'pre-wrap', margin: 0
+                            }}>
+                              {submitted ? submitted : <em style={{ opacity: 0.6 }}>No essay submitted</em>}
+                            </div>
+                            {info.test_cases && info.test_cases.rubric && (
+                              <div style={{ marginTop: '0.5rem', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+                                <span style={{ fontWeight: 600 }}>Rubric: </span>
+                                <MarkdownContent content={info.test_cases.rubric} />
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
                     );
                   })}

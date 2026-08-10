@@ -16,14 +16,17 @@ class QuestionTemplate(Base):
     content: str = Column(Text, nullable=False)
     options: Optional[dict[str, Any]] = Column(JSONB, nullable=True)
     test_cases: Optional[dict[str, Any]] = Column(JSONB, nullable=True)
-    correct_answer: str = Column(Text, nullable=False)
+    correct_answer: Optional[str] = Column(Text, nullable=True)
     points: int = Column(Integer, nullable=False)
     created_at: dt = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
     __table_args__ = (
         CheckConstraint("points > 0", name="check_template_points_positive"),
         CheckConstraint("length(trim(content)) > 10", name="check_template_content_okay"),
-        CheckConstraint("length(trim(correct_answer)) > 0", name="check_template_correct_answer_not_empty"),
+        CheckConstraint(
+            "type = 'ESSAY' OR (correct_answer IS NOT NULL AND length(trim(correct_answer)) > 0)",
+            name="check_template_correct_answer_required",
+        ),
         CheckConstraint("length(trim(title)) > 0", name="check_template_title_not_empty"),
         CheckConstraint("length(trim(category)) > 0", name="check_template_category_not_empty"),
         CheckConstraint("length(trim(difficulty)) > 0", name="check_template_difficulty_not_empty"),
@@ -46,7 +49,7 @@ class QuestionTemplate(Base):
         difficulty: str,
         type: QuestionTypeEnum,
         content: str,
-        correct_answer: str,
+        correct_answer: Optional[str],
         points: int,
         options: Optional[dict[str, Any]] = None,
         test_cases: Optional[dict[str, Any]] = None,

@@ -223,6 +223,7 @@ export default function QuestionBankView() {
     if (!t.difficulty.trim() || t.difficulty === '__new__') { setError('Please choose or create a difficulty.'); return; }
     if (t.type === 'MCQ' && !t.correct_answer) { setError('Please select the correct answer for this MCQ.'); return; }
     if (t.type === 'MCQ' && t.options && Object.values(t.options).some((v) => !v.trim())) { setError('All option fields must be filled.'); return; }
+    if (t.type === 'CODING' && !t.correct_answer) { setError('Please provide the expected output for this coding question.'); return; }
     setError('');
     setSaving(true);
     try {
@@ -234,7 +235,7 @@ export default function QuestionBankView() {
         content: t.content,
         options: t.options || null,
         test_cases: t.test_cases || null,
-        correct_answer: t.correct_answer,
+        correct_answer: (typeof t.correct_answer === 'string' && t.correct_answer.trim() === '') ? null : t.correct_answer,
         points: parseInt(t.points) || 1,
       };
       const res = await api.patch(`/employer/templates/${t.id}`, payload);
@@ -483,13 +484,14 @@ export default function QuestionBankView() {
                       setSelectedTemplate({
                         ...t,
                         type: newType,
-                        correct_answer: newType === 'MCQ' ? (t.correct_answer || '') : t.correct_answer,
+                        correct_answer: newType === 'MCQ' ? (t.correct_answer || '') : (newType === 'ESSAY' ? null : t.correct_answer),
                         options: newType === 'MCQ' ? (t.options || { A: '', B: '' }) : null,
                       });
                     }}
                   >
                     <option value="MCQ">MCQ</option>
                     <option value="CODING">CODING</option>
+                    <option value="ESSAY">ESSAY</option>
                   </select>
                 </div>
                 <div style={{ width: '100px' }}>
@@ -598,10 +600,23 @@ export default function QuestionBankView() {
                 </div>
               )}
 
-              {t.type !== 'MCQ' && (
+              {t.type === 'CODING' && (
                 <div style={{ flex: '1', minWidth: '200px' }}>
                   <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.85rem' }}>Expected Output</label>
-                  <input className="input-field" required value={t.correct_answer} onChange={(e) => setSelectedTemplate({ ...t, correct_answer: e.target.value })} />
+                  <input className="input-field" required value={t.correct_answer ?? ''} onChange={(e) => setSelectedTemplate({ ...t, correct_answer: e.target.value })} />
+                </div>
+              )}
+
+              {t.type === 'ESSAY' && (
+                <div style={{ flex: '1', minWidth: '200px' }}>
+                  <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.85rem' }}>Rubric / Grading Notes (optional)</label>
+                  <textarea
+                    className="input-field"
+                    value={(t.test_cases && t.test_cases.rubric) || ''}
+                    onChange={(e) => setSelectedTemplate({ ...t, test_cases: e.target.value.trim() ? { rubric: e.target.value } : null })}
+                    placeholder="Optional guidance for manually grading this essay..."
+                    style={{ minHeight: '80px', resize: 'vertical' }}
+                  />
                 </div>
               )}
 

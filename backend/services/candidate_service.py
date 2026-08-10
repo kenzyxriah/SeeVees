@@ -177,7 +177,6 @@ async def get_assigned_test_by_token(db: AsyncSession, token: str) -> dict[str, 
                 "type": q.type,
                 "content": q.content,
                 "options": q.options,
-                "test_cases": q.test_cases,
                 "points": q.points,
             }
             for q in test.questions

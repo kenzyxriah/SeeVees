@@ -67,7 +67,7 @@ export default function AddToBankModal({ isOpen, question, onClose, onSaved }) {
         content: question.content,
         options: question.options || null,
         test_cases: question.test_cases || null,
-        correct_answer: question.correct_answer,
+        correct_answer: (typeof question.correct_answer === 'string' && question.correct_answer.trim() === '') ? null : question.correct_answer,
         points: parseInt(question.points) || 1,
       };
       const res = await api.post('/employer/templates', payload);

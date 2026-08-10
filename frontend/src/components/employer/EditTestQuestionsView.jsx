@@ -15,6 +15,7 @@ export default function EditTestQuestionsView({ test, onBack }) {
   const [showConfirm, setShowConfirm] = useState(false);
   const [addToBankQuestion, setAddToBankQuestion] = useState(null);
   const [showImportPanel, setShowImportPanel] = useState(false);
+  const [showAddMenu, setShowAddMenu] = useState(false);
   const [infoModal, setInfoModal] = useState({ isOpen: false, title: '', message: '' });
 
   // Load current questions from the test detail endpoint
@@ -45,7 +46,7 @@ export default function EditTestQuestionsView({ test, onBack }) {
       id: Date.now(),
       type,
       content: '',
-      correct_answer: '',
+      correct_answer: type === 'ESSAY' ? null : '',
       points: 5,
       options: type === 'MCQ' ? { A: '', B: '' } : null,
       test_cases: null,
@@ -97,6 +98,8 @@ export default function EditTestQuestionsView({ test, onBack }) {
     }
     const unsetIdx = questions.findIndex((q) => q.type === 'MCQ' && !q.correct_answer);
     if (unsetIdx !== -1) { setActiveQuestionIdx(unsetIdx); setError(`Q${unsetIdx + 1}: No correct answer selected.`); return; }
+    const unsetCodingIdx = questions.findIndex((q) => q.type === 'CODING' && !q.correct_answer);
+    if (unsetCodingIdx !== -1) { setActiveQuestionIdx(unsetCodingIdx); setError(`Q${unsetCodingIdx + 1}: No expected output provided.`); return; }
     const emptyOptIdx = questions.findIndex((q) => q.type === 'MCQ' && q.options && Object.values(q.options).some((v) => !v.trim()));
     if (emptyOptIdx !== -1) { setActiveQuestionIdx(emptyOptIdx); setError(`Q${emptyOptIdx + 1}: All option fields must be filled.`); return; }
     const totalPoints = questions.reduce((sum, q) => sum + (parseInt(q.points) || 0), 0);
@@ -113,7 +116,12 @@ export default function EditTestQuestionsView({ test, onBack }) {
     try {
       const res = await api.patch(`/employer/tests/${test.id}/questions`, {
         questions: questions.map(({ type, content, correct_answer, points, options, test_cases }) => ({
-          type, content, correct_answer, points, options, test_cases,
+          type,
+          content,
+          correct_answer: (typeof correct_answer === 'string' && correct_answer.trim() === '') ? null : correct_answer,
+          points,
+          options,
+          test_cases,
         })),
       });
       if (res.data.succeeded) { window.location.hash = `#/employer/tests/${test.id}`; }
@@ -149,8 +157,44 @@ export default function EditTestQuestionsView({ test, onBack }) {
           <h4 style={{ margin: 0, fontSize: '1rem', fontWeight: 700 }}>Questions ({questions.length})</h4>
           <div style={{ display: 'flex', gap: '0.5rem' }}>
             <button type="button" className="btn-secondary" style={{ padding: '0.5rem 1rem', fontSize: '0.85rem' }} onClick={() => setShowImportPanel(true)}>Import from Question Bank</button>
-            <button type="button" className="btn-secondary" style={{ padding: '0.5rem 1rem', fontSize: '0.85rem' }} onClick={() => addQuestion('MCQ')}>+ Add MCQ</button>
-            <button type="button" className="btn-secondary" style={{ padding: '0.5rem 1rem', fontSize: '0.85rem' }} onClick={() => addQuestion('CODING')}>+ Add Coding (Python)</button>
+            <div style={{ position: 'relative' }}>
+              <button
+                type="button"
+                className="btn-primary"
+                style={{ padding: '0.5rem 1rem', fontSize: '0.85rem' }}
+                onClick={() => setShowAddMenu(v => !v)}
+                onBlur={() => setTimeout(() => setShowAddMenu(false), 150)}
+              >
+                + Add Question
+              </button>
+              {showAddMenu && (
+                <div style={{
+                  position: 'absolute', right: 0, top: 'calc(100% + 6px)', zIndex: 50, minWidth: '190px',
+                  background: 'var(--bg-card, #1e293b)', border: '1px solid var(--glass-border)',
+                  borderRadius: '10px', boxShadow: '0 8px 24px rgba(0,0,0,0.35)', overflow: 'hidden',
+                }}>
+                  {[
+                    { type: 'MCQ', label: 'Multiple Choice', desc: 'Pick one correct answer' },
+                    { type: 'CODING', label: 'Coding', desc: 'Python code evaluation' },
+                    { type: 'ESSAY', label: 'Essay', desc: 'Open-ended written response' },
+                  ].map(opt => (
+                    <button
+                      key={opt.type}
+                      type="button"
+                      style={{
+                        display: 'block', width: '100%', textAlign: 'left', padding: '0.6rem 0.9rem',
+                        fontSize: '0.85rem', background: 'transparent', color: 'var(--text)', border: 'none', cursor: 'pointer',
+                      }}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => { addQuestion(opt.type); setShowAddMenu(false); }}
+                    >
+                      <div style={{ fontWeight: 600 }}>{opt.label}</div>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{opt.desc}</div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
@@ -200,10 +244,22 @@ export default function EditTestQuestionsView({ test, onBack }) {
               />
             </div>
             <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
-              {q.type !== 'MCQ' && (
+              {q.type === 'CODING' && (
                 <div style={{ flex: '1', minWidth: '200px' }}>
                   <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.85rem' }}>Expected Output</label>
-                  <input className="input-field" required value={q.correct_answer} onChange={(e) => updateQuestionField(q.id, 'correct_answer', e.target.value)} />
+                  <input className="input-field" required value={q.correct_answer ?? ''} onChange={(e) => updateQuestionField(q.id, 'correct_answer', e.target.value)} />
+                </div>
+              )}
+              {q.type === 'ESSAY' && (
+                <div style={{ flex: '1', minWidth: '200px' }}>
+                  <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.85rem' }}>Rubric / Grading Notes (optional)</label>
+                  <textarea
+                    className="input-field"
+                    value={(q.test_cases && q.test_cases.rubric) || ''}
+                    onChange={(e) => updateQuestionField(q.id, 'test_cases', e.target.value.trim() ? { rubric: e.target.value } : null)}
+                    placeholder="Optional guidance for grading this essay..."
+                    style={{ minHeight: '80px', resize: 'vertical' }}
+                  />
                 </div>
               )}
               <div style={{ width: '100px' }}>

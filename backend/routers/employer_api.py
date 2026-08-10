@@ -28,9 +28,9 @@ from core.config import BASE_URL
 
 
 class QuestionPayload(BaseModel):
-    type: Literal["MCQ", "CODING"]
+    type: Literal["MCQ", "CODING", "ESSAY"]
     content: str = Field(..., min_length=10)
-    correct_answer: str = Field(..., min_length=1)
+    correct_answer: str | None = Field(None, min_length=1)
     points: int = Field(..., ge=1)
     options: dict | None = None
     test_cases: dict | None = None

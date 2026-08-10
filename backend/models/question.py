@@ -3,6 +3,7 @@ from models.common import *
 class QuestionTypeEnum(str, enum.Enum):
     MCQ = "MCQ"
     CODING = "CODING"
+    ESSAY = "ESSAY"
 
 
 class Question(Base):
@@ -14,14 +15,17 @@ class Question(Base):
     content: str = Column(Text, nullable=False)
     options: Optional[dict[str, Any]] = Column(JSONB, nullable=True)
     test_cases: Optional[dict[str, Any]] = Column(JSONB, nullable=True)
-    correct_answer: str = Column(Text, nullable=False)
+    correct_answer: Optional[str] = Column(Text, nullable=True)
     points: int = Column(Integer, nullable=False)
     created_at: dt= Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
     __table_args__ = (
         CheckConstraint("points > 0", name="check_points_positive"),
         CheckConstraint("length(trim(content)) > 10", name="check_content_okay"),
-        CheckConstraint("length(trim(correct_answer)) > 0", name="check_correct_answer_not_empty"),
+        CheckConstraint(
+            "type = 'ESSAY' OR (correct_answer IS NOT NULL AND length(trim(correct_answer)) > 0)",
+            name="check_correct_answer_required",
+        ),
     )
 
     test = relationship("Test", back_populates="questions")
@@ -32,7 +36,7 @@ class Question(Base):
         test_id: int,
         type: QuestionTypeEnum,
         content: str,
-        correct_answer: str,
+        correct_answer: Optional[str],
         points: int,
         options: Optional[dict[str, Any]] = None,
         test_cases: Optional[dict[str, Any]] = None,

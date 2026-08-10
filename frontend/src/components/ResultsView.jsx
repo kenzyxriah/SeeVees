@@ -97,6 +97,15 @@ export default function ResultsView({ submissionId: initialSubmissionId }) {
                         </div>
                       )}
                     </div>
+                  ) : q.type === 'ESSAY' ? (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                      <div>
+                        <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '0.25rem' }}>Your Answer:</span>
+                        <div style={{ margin: 0, padding: '1rem', background: 'rgba(0,0,0,0.1)', borderRadius: '6px', overflowX: 'auto', fontSize: '0.9rem', lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>
+                          {candidateAns || 'No Answer Submitted'}
+                        </div>
+                      </div>
+                    </div>
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
                       <div>

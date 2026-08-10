@@ -157,6 +157,12 @@ export default function CandidateQuizView({ token }) {
     setAnswers({ ...answers, [questionId]: value });
   };
 
+  const handleChangeEssay = (questionId, value) => {
+    const newAnswers = { ...answers, [questionId]: value };
+    setAnswers(newAnswers);
+    saveDraft(newAnswers);
+  };
+
   const testCode = async () => {
     const qid = quizDetails?.questions[currentQuestionIdx]?.id;
     if (!qid) return;
@@ -243,6 +249,7 @@ export default function CandidateQuizView({ token }) {
                   <li>You must complete the test within the allocated time.</li>
                   <li>Draft answers are saved automatically as you progress.</li>
                   <li>Coding questions will be tested against automatic test suites.</li>
+                  <li>Essay questions are reviewed manually after submission.</li>
                   <li>Do not close or reload the browser.</li>
                 </ul>
               </div>
@@ -328,6 +335,29 @@ export default function CandidateQuizView({ token }) {
                   <span><strong>{key}:</strong> {val}</span>
                 </label>
               ))}
+            </div>
+          ) : currentQuestion.type === 'ESSAY' ? (
+            <div style={{ marginTop: '1rem' }}>
+              <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.9rem' }}>Your Answer:</label>
+              <textarea
+                value={answers[currentQuestion.id] || ''}
+                onChange={(e) => handleChangeEssay(currentQuestion.id, e.target.value)}
+                placeholder="Write your essay answer here..."
+                style={{
+                  width: '100%',
+                  minHeight: '220px',
+                  padding: '0.75rem',
+                  borderRadius: '8px',
+                  border: '1px solid var(--glass-border)',
+                  background: 'rgba(0,0,0,0.15)',
+                  color: 'var(--text-main)',
+                  fontSize: '0.95rem',
+                  fontFamily: 'inherit',
+                  lineHeight: 1.6,
+                  resize: 'vertical',
+                  outline: 'none'
+                }}
+              />
             </div>
           ) : (
             <div style={{ marginTop: '1rem' }}>

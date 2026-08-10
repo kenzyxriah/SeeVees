@@ -68,7 +68,7 @@ async def create_test(
             content=q["content"],
             options=q.get("options"),
             test_cases=q.get("test_cases"),
-            correct_answer=q["correct_answer"],
+            correct_answer=q.get("correct_answer"),
             points=q["points"],
         )
         db.add(question)
@@ -193,7 +193,7 @@ async def update_test_questions(
             content=q["content"],
             options=q.get("options"),
             test_cases=q.get("test_cases"),
-            correct_answer=q["correct_answer"],
+            correct_answer=q.get("correct_answer"),
             points=q["points"],
         )
         new_questions.append(question)
@@ -628,7 +628,7 @@ async def create_question_template(
     difficulty: str,
     type: str,
     content: str,
-    correct_answer: str,
+    correct_answer: Optional[str],
     points: int,
     options: Optional[dict[str, Any]] = None,
     test_cases: Optional[dict[str, Any]] = None,
@@ -642,9 +642,9 @@ async def create_question_template(
         title (str): Template title.
         category (str): User-defined category label.
         difficulty (str): User-defined difficulty label.
-        type (str): Question type ('MCQ', 'CODING').
+        type (str): Question type ('MCQ', 'CODING', 'ESSAY').
         content (str): Question content.
-        correct_answer (str): Expected answer.
+        correct_answer (Optional[str]): Expected answer. None for essays.
         points (int): Points the question is worth.
         options (Optional[dict]): MCQ options keyed by letter.
         test_cases (Optional[dict]): Coding test cases.
@@ -683,7 +683,7 @@ async def update_question_template(
     category: str,
     difficulty: str,
     content: str,
-    correct_answer: str,
+    correct_answer: Optional[str],
     points: int,
     type: Optional[str] = None,
     options: Optional[dict[str, Any]] = None,
@@ -700,9 +700,9 @@ async def update_question_template(
         category (str): New category label.
         difficulty (str): New difficulty label.
         content (str): New question content.
-        correct_answer (str): New expected answer.
+        correct_answer (Optional[str]): New expected answer. None for essays.
         points (int): New points value.
-        type (Optional[str]): Question type ('MCQ', 'CODING').
+        type (Optional[str]): Question type ('MCQ', 'CODING', 'ESSAY').
         options (Optional[dict]): MCQ options keyed by letter.
         test_cases (Optional[dict]): Coding test cases.
 
