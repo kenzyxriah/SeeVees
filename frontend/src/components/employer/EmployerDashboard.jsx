@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import api from '../../utils/api';
 import CreateTestView from './CreateTestView';
 import ManageTestsView from './ManageTestsView';
+import QuestionBankView from './QuestionBankView';
 
 export default function EmployerDashboard({ activeTab }) {
   const [tests, setTests] = useState([]);
@@ -117,6 +118,7 @@ export default function EmployerDashboard({ activeTab }) {
             loadingMoreTests={loadingMoreTests}
           />
         )}
+        {activeTab === 'templates' && <QuestionBankView />}
       </div>
     </div>
   );

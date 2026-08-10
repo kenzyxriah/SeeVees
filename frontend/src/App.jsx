@@ -20,6 +20,7 @@ export default function App() {
   
   const [activeTab, setActiveTab] = useState(() => {
     const hash = window.location.hash;
+    if (hash.startsWith('#/employer/templates')) return 'templates';
     return hash.startsWith('#/employer/tests') || hash.startsWith('#/employer/submissions') ? 'tests' : 'create';
   });
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -48,7 +49,9 @@ export default function App() {
         setCurrentView('register');
       } else if (hash.startsWith('#/employer/')) {
         setCurrentView('employer-dashboard');
-        if (hash.startsWith('#/employer/tests') || hash.startsWith('#/employer/submissions')) {
+        if (hash.startsWith('#/employer/templates')) {
+          setActiveTab('templates');
+        } else if (hash.startsWith('#/employer/tests') || hash.startsWith('#/employer/submissions')) {
           setActiveTab('tests');
         } else {
           setActiveTab('create');
@@ -217,6 +220,22 @@ export default function App() {
                   </svg>
                   My Tests
                 </button>
+                <button 
+                  className={activeTab === 'templates' ? 'btn-primary' : 'btn-secondary'} 
+                  style={{ width: '100%', textAlign: 'left', display: 'flex', alignItems: 'center', gap: '0.75rem', padding: '0.75rem 1rem', borderRadius: '8px' }}
+                  onClick={() => {
+                    setActiveTab('templates');
+                    window.location.hash = '#/employer/templates';
+                  }}
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="3" y="3" width="7" height="7"/>
+                    <rect x="14" y="3" width="7" height="7"/>
+                    <rect x="14" y="14" width="7" height="7"/>
+                    <rect x="3" y="14" width="7" height="7"/>
+                  </svg>
+                  Templates
+                </button>
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', alignItems: 'center' }}>
@@ -263,6 +282,31 @@ export default function App() {
                   <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
                     <polyline points="14 2 14 8 20 8"/>
+                  </svg>
+                </button>
+                <button 
+                  style={{
+                    border: 'none',
+                    background: activeTab === 'templates' ? 'rgba(99,102,241,0.1)' : 'transparent',
+                    color: activeTab === 'templates' ? 'var(--primary)' : 'var(--text-muted)',
+                    padding: '0.5rem',
+                    borderRadius: '6px',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center'
+                  }}
+                  onClick={() => {
+                    setActiveTab('templates');
+                    window.location.hash = '#/employer/templates';
+                  }}
+                  title="Templates"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="3" y="3" width="7" height="7"/>
+                    <rect x="14" y="3" width="7" height="7"/>
+                    <rect x="14" y="14" width="7" height="7"/>
+                    <rect x="3" y="14" width="7" height="7"/>
                   </svg>
                 </button>
               </div>
