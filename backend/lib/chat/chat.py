@@ -1,0 +1,196 @@
+import litellm
+import json
+from typing import Any, Optional, Tuple, Type, TypeVar
+from pydantic import BaseModel
+
+from .base_class import BaseChat
+from .util import *
+
+litellm.modify_params = True
+
+T = TypeVar("T", bound=BaseModel)
+
+
+class BYOM(BaseChat):
+    """
+    Bring Your Own Model (BYOM) provides a unified, high-performance interface 
+    for diverse LLM providers including Groq, HuggingFace, and Anthropic via LiteLLM.
+    
+    """
+
+    def __init__(
+        self,
+        provider: str,
+        system_prompt: str,
+        model: str,
+        api_key: str,
+        base_url: Optional[str] = None
+    ):
+        """
+        Initialize the BYOM class with a system prompt and provider configuration.
+
+        Args:
+            system_prompt (str): The system prompt or instruction for the chat model.
+            model (str): The model name or ID.
+            provider (str): The model provider.
+            api_key (str): The API key for the provider.
+            base_url (str, optional): The custom API base URL.
+        """
+        super().__init__(system_prompt)
+        
+        self.provider = provider.lower()
+        self.api_key = api_key
+        self.base_url = base_url
+        self.model = model
+        
+        if self.provider == "huggingface" and ":" in self.model:
+            parts = self.model.split(":")
+            self.model = f"huggingface/{parts[1]}/{parts[0]}"
+
+
+    async def generate_stream(
+        self,
+        user_msg: str | list[dict],
+        temperature: float = 0.5,
+        max_tokens: int = 4096,
+        **kwargs
+    ):
+        """
+        Generate a streaming response from the BYOM model using LiteLLM, yielding chunks as they arrive.
+
+        Args:
+            user_msg (str | list[dict]): The user input to send to the model. Can be a string or a list of message dicts.
+            temperature (float, optional): Sampling temperature for response generation. Defaults to 0.5.
+            max_tokens (int, optional): Maximum tokens to generate. Defaults to 4096.
+
+            **kwargs: Additional keyword arguments to pass to the LiteLLM acompletion API.
+
+        Yields:
+            str: Chunks of the generated response content.
+        """
+
+        messages = []
+        if isinstance(user_msg, str) or not (user_msg[0].get('role') or "").lower() == "system":
+            messages.extend([{"role": "system", "content": [{"type": "text", "text": self.system_prompt}]}])
+        
+        messages.extend(format_message(user_msg))
+
+        completion = await litellm.acompletion(
+            model=self.model,
+            custom_llm_provider=self.provider,
+            messages=messages,
+            api_key=self.api_key,
+            base_url=self.base_url,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            stream=True
+        )
+
+        async for chunk in completion:
+            if not chunk.choices:
+                continue
+            content = chunk.choices[0].delta.content
+            if content:
+                yield content
+
+
+    async def generate_tool_calls(
+        self,
+        user_msg: str | list[dict],
+        temperature: float = 0.5,
+        tools_schema: Optional[list[dict]] = None,
+        **kwargs
+    ) -> Tuple[Optional[list[Any]], dict]:
+        """
+        Generate a response from the chat model, supporting system prompts, response schemas, and optional tool/function calling.
+
+        Args:
+            user_msg (str | list[dict]): The user input to send to the model.
+            temperature (float, optional): Sampling temperature for response generation. Defaults to 0.5.
+            tools_schema (list[dict], optional): Schema/description of tools available for function calling.
+
+        Returns:
+             (tool_calls, message): A tuple containing the list of tool calls (or None) 
+                                and the complete message object.
+        """
+
+        messages = []
+        if isinstance(user_msg, str) or not (user_msg[0].get('role') or "").lower() == "system":
+            messages.extend([{"role": "system", "content": [{"type": "text", "text": self.system_prompt}]}])
+            
+        messages.extend(format_message(user_msg))
+
+        completion = await litellm.acompletion(
+            model=self.model,
+            custom_llm_provider=self.provider,
+            messages=messages,
+            tools=tools_schema,
+            api_key=self.api_key,
+            base_url=self.base_url,
+            temperature=temperature,
+            **self.filter_kwargs(kwargs)
+        )
+
+        if not completion.choices:
+            raise ValueError(f"No response returned from LiteLLM for model {self.model} via provider {self.provider}")
+            
+        message_obj = completion.choices[0].message
+        message_dict = message_obj.model_dump(exclude_none=True) if hasattr(message_obj, "model_dump") else dict(message_obj)
+        
+        return message_obj.tool_calls, message_dict
+
+
+    async def structured_output(
+        self,
+        user_msg: str | list[dict],
+        response_format: Type[T] | dict,
+        temperature: float = 0.5,
+        max_tokens: int = 4096,
+        **kwargs
+    ) -> dict:
+        """
+        Generate a structured response from the chat model using a specified response schema.
+
+        Args:
+            user_msg (str | list[dict]): The user input to send to the model. Can be a raw string or a list of message dicts in OpenAI chat format.
+            response_format (Type[T]): A Pydantic model (or compatible schema class) defining the expected structure of the response.
+            temperature (float, optional): Sampling temperature for response generation. Lower values make the output more deterministic. Defaults to 0.5.
+            max_tokens (int, optional): Maximum number of tokens to generate in the response. Defaults to 4096.
+
+            **kwargs: Additional keyword arguments to pass to the completion API.
+
+        Raises:
+            Exception: If the model refuses to comply with the prompt (`msg.refusal` is set).
+
+        Returns:
+            dict: The structured response content as a standard Python dictionary.
+        """
+        messages = []
+        if isinstance(user_msg, str) or not (user_msg[0].get('role') or "").lower() == "system":
+            messages.extend([{"role": "system", "content": [{"type": "text", "text": self.system_prompt + " .. respond in the format."}]}])
+        elif (user_msg[0].get('role') or "").lower() == "system":
+            sys_text = user_msg[0]['content'][0].get('text', '')
+            user_msg[0]['content'][0]['text'] = sys_text + " .. respond in the format."
+        
+        messages.extend(format_message(user_msg))
+
+        completion = await litellm.acompletion(
+            model=self.model,
+            custom_llm_provider=self.provider,
+            messages=messages,
+            api_key=self.api_key,
+            base_url=self.base_url,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            response_format=response_format
+        )
+        
+        if not completion.choices:
+            raise ValueError(f"No response returned from LiteLLM for model {self.model} via provider {self.provider}")
+            
+        content = completion.choices[0].message.content
+        
+        if isinstance(content, dict):
+            return content
+
+        return json.loads(content)
