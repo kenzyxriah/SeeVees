@@ -30,7 +30,7 @@ export default function App() {
     if (hash.startsWith('#/user/analytics')) return 'analytics';
     return 'chat';
   });
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [showProfileSidebar, setShowProfileSidebar] = useState(false);
   const [registerRole, setRegisterRole] = useState('EMPLOYER');
 
@@ -174,7 +174,7 @@ export default function App() {
       <div style={{ display: 'flex', flex: 1, position: 'relative', background: currentView === 'user-dashboard' ? '#ffffff' : 'transparent' }}>
         {/* Collapsible VS Code style navigation sidebar under SeeVees logo */}
         {currentView === 'employer-dashboard' && (
-          <div style={{
+          <div className="sidebar-custom" style={{
             width: sidebarOpen ? '220px' : '60px',
             flexShrink: 0,
             background: '#ffffff',
@@ -338,7 +338,7 @@ export default function App() {
 
         {/* Collapsible VS Code style navigation sidebar under SeeVees logo */}
         {currentView === 'user-dashboard' && (
-          <div style={{
+          <div className="sidebar-custom" style={{
             width: sidebarOpen ? '220px' : '60px',
             flexShrink: 0,
             background: '#ffffff',

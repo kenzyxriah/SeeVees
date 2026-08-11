@@ -325,3 +325,39 @@ h1, h2, h3, h4, h5, h6 {
 .tooltip-wrap:hover .tooltip-text {
   opacity: 1;
 }
+
+.navbar-user-info {
+  max-width: 250px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+@media (max-width: 768px) {
+  .navbar-custom {
+    padding: 0.75rem 1rem !important;
+  }
+  .navbar-user-info {
+    max-width: 110px;
+    font-size: 0.8rem !important;
+  }
+  .sidebar-custom {
+    width: 60px !important;
+  }
+  .premium-container {
+    padding: 0.75rem !important;
+  }
+  .chat-msg-row {
+    max-width: 98% !important;
+  }
+}
+
+*::-webkit-scrollbar {
+  display: none !important;
+}
+* {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
