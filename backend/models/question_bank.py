@@ -30,7 +30,6 @@ class QuestionTemplate(Base):
         CheckConstraint("length(trim(title)) > 0", name="check_template_title_not_empty"),
         CheckConstraint("length(trim(category)) > 0", name="check_template_category_not_empty"),
         CheckConstraint("length(trim(difficulty)) > 0", name="check_template_difficulty_not_empty"),
-        CheckConstraint("creator_role = 'EMPLOYER'", name="check_template_creator_role"),
         ForeignKeyConstraint(
             ["created_by_id", "creator_role"],
             ["users.id", "users.role"],

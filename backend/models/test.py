@@ -17,7 +17,6 @@ class Test(Base):
     __table_args__ = (
         CheckConstraint("pass_score IS NULL OR pass_score >= 0", name="check_pass_score_positive"),
         CheckConstraint("duration_minutes > 0", name="check_duration_positive"),
-        CheckConstraint("creator_role = 'EMPLOYER'", name="check_test_creator_role"),
         ForeignKeyConstraint(
             ["created_by_id", "creator_role"],
             ["users.id", "users.role"],
@@ -28,6 +27,7 @@ class Test(Base):
     creator = relationship("User", back_populates="created_tests")
     questions = relationship("Question", back_populates="test", cascade="all, delete-orphan")
     assignments = relationship("TestAssignment", back_populates="test", cascade="all, delete-orphan")
+    submissions = relationship("Submission", back_populates="test")
 
     def __init__(
         self,
