@@ -13,3 +13,4 @@ httpx==0.28.1
 slowapi==0.1.10
 pandas==2.3.3
 python-multipart==0.0.12
+litellm==1.96.0
