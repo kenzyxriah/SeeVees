@@ -128,7 +128,6 @@ class BYOM(BaseChat):
             api_key=self.api_key,
             base_url=self.base_url,
             temperature=temperature,
-            **self.filter_kwargs(kwargs)
         )
 
         if not completion.choices:
@@ -228,12 +227,13 @@ class BYOM(BaseChat):
                         result = await result
                     if fn_name == "generate_test_draft" and stream:
                         yield f"data: {json.dumps({'tool': fn_name, 'result': result})}\n\n"
+                        result = "Quiz Generated, Ready for Review"
 
                     history.append({
                         "role": "tool",
                         "tool_call_id": tool_call.id,
                         "name": fn_name,
-                        "content": json.dumps(result),
+                        "content": json.dumps(result) if not isinstance(result, str) else result,
                     })
 
         async for chunk in self.generate_stream(history):

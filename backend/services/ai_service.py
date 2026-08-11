@@ -1,8 +1,25 @@
 from lib.chat import GroqChat
 from pydantic import BaseModel, Field
 from common.logger import logger
+from common.redis_client import get_session, set_session
 import json
+from lib.chat.tool_suite import generate_test_draft, GENERATE_DRAFT_TEST_TOOL
 
+user_chat = GroqChat(
+    """You are a smart, friendly technical guide on SeeVees. Help users with courteous answers to their technical questions, and keep responses concise and practical.
+
+Tools you have available:
+- generate_test_draft(task, difficulty, num_questions, duration_minutes, pass_score):
+    builds a structured technical test draft (title + questions of type MCQ, CODING, or ESSAY, each with content, options, and points).
+    difficulty ('easy'|'medium'|'hard'), num_questions (1-30), duration_minutes (1-300), and pass_score (0+).
+
+How to behave:
+- Be a technical guide: answer courteously, explain simply, and stay focused on being helpful.
+- Based on how the conversation is progressing, you may proactively suggest creating a quiz for the user.
+If they ask for a test or quiz, go ahead and generate one.
+- Before generating a test, ask clarifying questions when needed to gather the parameters you need (topic, difficulty,number of questions, duration, passing score) rather than guessing them silently.
+- Once you have the needed details, call generate_test_draft with the gathered parameters. When you call the tool, briefly tell the user you're putting the draft together."""
+)
 
 class EssayScore(BaseModel):
     """Structured output returned by the essay grader."""
@@ -85,3 +102,47 @@ async def score_essay(
     except Exception as exc:
         logger.warning(f"Warning: AI grading failed due to {str(exc)}")
         return {"score": min(5, max_score)}
+
+
+
+draft_tools = {
+    "generate_test_draft": generate_test_draft
+}
+
+SESSION_TTL = 3600
+
+async def draft_test_chat(session_token: str, user_prompt: str):
+    """Run a session-aware draft-test chat and stream the response.
+
+    Args:
+        session_token (str): Session id used to namespace the Redis history key.
+        user_prompt (str): The user message to send.
+
+    Yields:
+        str: SSE-formatted tool result (``data: {...}``) when the draft tool fires,
+        then streamed text chunks of the final assistant answer.
+
+    Raises:
+        Exception: If ``get_response`` fails, or saving the session history fails.
+    """
+    _, history = await get_session(session_token)
+    if not history:
+        history = user_chat.create_session(user_prompt)
+    else:
+        history.append({"role": "user", "content": user_prompt})
+
+    text_parts = []
+    async for chunk in user_chat.get_response(
+        history=history,
+        available_tools=draft_tools,
+        tools_def=[GENERATE_DRAFT_TEST_TOOL],
+        stream=True,
+    ):
+        if chunk.startswith("data:"):
+            yield chunk
+        else:
+            text_parts.append(chunk)
+            yield chunk
+
+    history.append({"role": "assistant", "content": "".join(text_parts)})
+    await set_session(session_token, history, ex=SESSION_TTL)

@@ -1,7 +1,7 @@
 GENERATE_DRAFT_TEST_TOOL: dict = {
     "type": "function",
     "function": {
-        "name": "generate_draft_test",
+        "name": "generate_test_draft",
         "description": (
             "Generate a structured technical test draft from a topic description. "
             "Produces a test title and a list of ready-to-render questions spanning "
@@ -46,10 +46,10 @@ GENERATE_DRAFT_TEST_TOOL: dict = {
                 "pass_score": {
                     "type": "integer",
                     "minimum": 0,
-                    "description": "Suggested passing score, or omit it for none.",
+                    "description": "Suggested passing score from 0+",
                 },
             },
-            "required": ["task"],
+            "required": ["task", "difficulty", "randomness", "num_questions", "duration_minutes", "pass_score"],
         },
     },
 }

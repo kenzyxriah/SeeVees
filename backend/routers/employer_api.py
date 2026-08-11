@@ -12,16 +12,18 @@ from core.auth import require_role, User
 from services.retrieve_service import get_test_by_id, get_submission_by_id, get_all_tests
 from services.employer_service import (
     assign_test_to_candidate,
-    create_test,
-    delete_test,
     get_test_submissions,
-    update_test_questions,
     export_submissions_to_csv,
     bulk_assign_candidates_from_csv,
-    duplicate_test,
-    update_test_metadata,
     create_share_link,
     update_submission_scores,
+    duplicate_test,
+    delete_test,
+    update_test_questions,
+    update_test_metadata,
+)
+from services.user_service import (
+    create_test,
 )
 from services.email_service import send_email
 from core.config import BASE_URL
@@ -142,7 +144,7 @@ async def duplicate_candidate_test(
         new_test = await duplicate_test(
             db=db,
             test_id=test_id,
-            employer_id=current_user.user_id
+            _id=current_user.user_id
         )
         return generate_response(
             entity={
@@ -176,7 +178,7 @@ async def update_metadata(
         test = await update_test_metadata(
             db=db,
             test_id=test_id,
-            employer_id=current_user.user_id,
+            _id=current_user.user_id,
             title=request.title,
             duration_minutes=request.duration_minutes,
             pass_score=request.pass_score,
@@ -337,7 +339,7 @@ async def fetch_submission_for_employer(
         submission = await get_submission_by_id(
             db=db,
             submission_id=submission_id,
-            user_id=current_user.user_id
+            employer_id=current_user.user_id
         )
         return generate_response(entity=submission, message="Submission retrieved successfully")
     except Exception as e:
@@ -401,7 +403,7 @@ async def update_employer_test_questions(
         questions = await update_test_questions(
             db=db,
             test_id=test_id,
-            employer_id=current_user.user_id,
+            _id=current_user.user_id,
             questions_data=[q.model_dump() for q in request.questions],
         )
         return generate_response(
@@ -426,7 +428,7 @@ async def delete_employer_test(
     Delete a test.
     """
     try:
-        await delete_test(db=db, test_id=test_id, employer_id=current_user.user_id)
+        await delete_test(db=db, test_id=test_id, _id=current_user.user_id)
         return generate_response(entity=None, message=f"Test {test_id} deleted successfully")
 
     except Exception as e:
@@ -508,9 +510,6 @@ async def bulk_assign_candidates(
             fallback_message="Could not bulk assign candidates.",
             allowed_details=["CSV must contain an 'email' column", "Test not found", "Access denied: You are not the creator of this test"]
         )
-
-
-
 
 
 @router.post("/tests/share-link")

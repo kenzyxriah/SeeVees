@@ -1,9 +1,21 @@
-from typing import Literal, Optional
-from pydantic import BaseModel, Field, field_validator, model_validator
+from typing import Literal
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+
+class Option(BaseModel):
+    """A single MCQ option in strict structured-output form."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    key: str = Field(description="Option key, e.g. 'A'.")
+    text: str = Field(description="The option text shown to the candidate.")
 
 
 class GeneratedQuestion(BaseModel):
-    """A single question generated for a test, mirroring the Question payload."""
+    """A single question generated for a test, mirroring the Question payload.
+    """
+
+    model_config = ConfigDict(extra="forbid")
 
     type: Literal["MCQ", "CODING", "ESSAY"] = Field(
         description="The question type to create."
@@ -14,20 +26,19 @@ class GeneratedQuestion(BaseModel):
         max_length=200,
         description="The question text or prompt shown to the candidate.",
     )
-    options: Optional[dict[str, str]] = Field(
-        default=None,
-        description="For MCQ only: a map of option keys (A, B, C, ...) to their text.",
+    options: list[Option] = Field(
+        default=[],
+        description="For MCQ only: the option keys (A, B, C, ...) and their text. "
+        "Empty for CODING and ESSAY.",
     )
     correct_answer: str = Field(
         default="",
         description="The correct answer. For MCQ this is the correct option key "
-        "(e.g. 'A'). For CODING this is the exact expected stdout. For ESSAY leave "
-        "this empty. ",
+        "(e.g. 'A'). For CODING this is the exact expected stdout. For ESSAY leave this empty.",
     )
-    test_cases: Optional[dict] = Field(
-        default=None,
-        description="Extra grading metadata only ESSAY questions provide a rubric "
-        "dict like {'rubric': '<grading notes>'}. None for MCQ/CODING.",
+    rubric: str = Field(
+        default="",
+        description="For ESSAY only: grading criteria/notes. Empty for MCQ and CODING.",
     )
     points: int = Field(
         default=5,
@@ -47,15 +58,18 @@ class GeneratedQuestion(BaseModel):
         if self.type == "MCQ":
             if not self.options:
                 raise ValueError("MCQ questions must have options.")
-            if self.correct_answer not in self.options:
+            option_keys = [o.key for o in self.options]
+            if self.correct_answer not in option_keys:
                 raise ValueError(
-                    f"MCQ correct_answer '{self.correct_answer}' must be one of the option keys {list(self.options.keys())}."
+                    f"MCQ correct_answer '{self.correct_answer}' must be one of the option keys {option_keys}."
                 )
         return self
 
 
 class TestGenerationOutput(BaseModel):
     """Structured output for a generated test draft."""
+
+    model_config = ConfigDict(extra="forbid")
 
     test_title: str = Field(
         ...,
