@@ -12,7 +12,7 @@ async def get_session(session_id: str):
         session_data = await shared.redis_client.get(f"session:{session_id}")
         if not session_data:
             return 0, None
-        msgs = json.loads(session_data)
+        msgs: list = json.loads(session_data)
         return len(msgs), msgs
     except redis.RedisError as e:
         logger.error(f"Redis error in get_session: {e}")

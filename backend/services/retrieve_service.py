@@ -4,7 +4,7 @@ from typing import Any, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, or_
 from sqlalchemy.orm import selectinload
-from fastapi import HTTPException, status
+from fastapi import HTTPException
 
 from common.logger import logger
 from common import shared
@@ -168,7 +168,8 @@ async def get_all_submissions(
 async def get_submission_by_id(
     db: AsyncSession,
     submission_id: uuid.UUID,
-    user_id: Optional[uuid.UUID] = None,
+    employer_id: Optional[uuid.UUID] = None,
+    user_email: Optional[str] = None,
 ) -> Submission:
     """
     Retrieve full details and answers for a single submission.
@@ -176,19 +177,21 @@ async def get_submission_by_id(
     Args:
         db (AsyncSession): Database session.
         submission_id (uuid.UUID): Primary key submission ID.
-        user_id (Optional[uuid.UUID]): Optional user ID (Employer or Candidate) for ownership validation.
+        employer_id (Optional[uuid.UUID]): Employers User ID for ownership validation 
+        user_email (Optional[str]): Email for ownership validation (the submitting user).
 
     Returns:
-        Submission: Full Submission model instance including assignment and test details.
+        Submission: Full Submission model instance including test and assignment details.
 
     Raises:
-        KeyError: If submission is not found.
-        PermissionError: If user_id is provided and matches neither candidate nor test creator.
+        HTTPException: If submission is not found.
+        HTTPException: If user_id/user_email are provided and match neither the test creator nor the submitting candidate.
     """
     stmt = (
         select(Submission)
         .where(Submission.id == submission_id)
         .options(
+            selectinload(Submission.test).selectinload(Test.questions),
             selectinload(Submission.assignment)
             .selectinload(TestAssignment.test)
             .selectinload(Test.questions),
@@ -200,9 +203,11 @@ async def get_submission_by_id(
     if not submission:
         raise HTTPException(status_code=404, detail="Submission not found")
 
-    if user_id is not None:
-        is_employer = submission.assignment and submission.assignment.test and submission.assignment.test.created_by_id == user_id
-        if not is_employer:
+    if employer_id is not None or user_email is not None:
+        test = submission.test
+        is_employer = test is not None and test.created_by_id == employer_id
+        is_submitter = user_email is not None and submission.candidate_email == user_email
+        if not any([is_employer, is_submitter]):
             raise HTTPException(
                 status_code=403,
                 detail="Access denied: You are not authorized to view this submission"

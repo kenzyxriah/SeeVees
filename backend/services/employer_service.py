@@ -3,7 +3,7 @@ import uuid
 import io
 import asyncio
 from datetime import datetime, timedelta, timezone
-from typing import Any, Optional, Literal
+from typing import Any, Optional
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
@@ -25,185 +25,6 @@ from services.retrieve_service import (get_test_by_id, get_question_template_by_
 import pandas as pd
 from fastapi import BackgroundTasks
 from services.email_service import send_email
-
-
-
-async def create_test(
-    db: AsyncSession,
-    employer_id: uuid.UUID,
-    title: str,
-    duration_minutes: int,
-    questions_data: list[dict[str, Any]],
-    pass_score: Optional[int] = None,
-) -> Test:
-    """
-    Create a new technical test for an employer.
-
-    Args:
-        db (AsyncSession): Database session.
-        employer_id (uuid.UUID): Employer User ID.
-        title (str): Test title.
-        duration_minutes (int): Allowed test time in minutes.
-        questions_data (list[dict]): Initial questions to add to the test.
-        pass_score (Optional[int]): Minimum passing score, or None if optional.
-
-    Returns:
-        Test: Created Test instance.
-
-    """
-    test = Test(
-        created_by_id=employer_id,
-        title=title,
-        pass_score=pass_score,
-        duration_minutes=duration_minutes,
-    )
-
-    db.add(test)
-    await db.flush()
-
-    for q in questions_data:
-        question = Question(
-            test_id=test.id,
-            type=q["type"],
-            content=q["content"],
-            options=q.get("options"),
-            test_cases=q.get("test_cases"),
-            correct_answer=q.get("correct_answer"),
-            points=q["points"],
-        )
-        db.add(question)
-
-    await db.flush()
-    await db.refresh(test)
-    logger.info(f"Test created successfully: ID {test.id}, Title: '{test.title}' by Employer {employer_id}")
-    return test
-
-
-async def duplicate_test(
-    db: AsyncSession,
-    test_id: int,
-    employer_id: uuid.UUID,
-) -> Test:
-    """
-    Duplicate a test owned by an employer, copying its metadata and questions.
-    """
-    stmt = (
-        select(Test)
-        .where(Test.id == test_id, Test.created_by_id == employer_id)
-        .options(selectinload(Test.questions))
-    )
-    res = await db.execute(stmt)
-    original = res.scalar_one_or_none()
-    if not original:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Test not found or you do not have permission to access it."
-        )
-
-    duplicated = Test(
-        created_by_id=employer_id,
-        title=f"{original.title} (Copy)",
-        pass_score=original.pass_score,
-        duration_minutes=original.duration_minutes,
-    )
-    db.add(duplicated)
-    await db.flush()
-
-    for q in original.questions:
-        question = Question(
-            test_id=duplicated.id,
-            type=q.type,
-            content=q.content,
-            options=q.options,
-            test_cases=q.test_cases,
-            correct_answer=q.correct_answer,
-            points=q.points,
-        )
-        db.add(question)
-
-    await db.flush()
-    await db.refresh(duplicated)
-    logger.info(f"Test duplicated successfully: ID {test_id} -> ID {duplicated.id} by Employer {employer_id}")
-    return duplicated
-
-
-async def delete_test(db: AsyncSession, test_id: int, employer_id: uuid.UUID) -> bool:
-    """
-    Delete a test owned by an employer.
-
-    Args:
-        db (AsyncSession): Database session.
-        test_id (int): Test ID to delete.
-        employer_id (uuid.UUID): Employer User ID.
-
-    Returns:
-        bool: True on success.
-    """
-    async with db.begin():
-        test = await get_test_by_id(db, test_id, employer_id)
-
-        if test.deleted:
-            logger.info(f"Test ID {test_id} was already deleted by Employer {employer_id}")
-            return True
-
-        test.deleted = True
-
-        stmt = select(TestAssignment).where(TestAssignment.test_id == test.id)
-        result = await db.execute(stmt)
-        assignments = result.scalars().all()
-
-        for assignment in assignments:
-            if shared.redis_client:
-                try:
-                    await shared.redis_client.delete(f"active_assignment:{test.id}:{assignment.candidate_email}")
-                except Exception:
-                    logger.exception(f"Failed to clear redis assignment cache for assignment {assignment.id}")
-
-            await db.delete(assignment)
-
-    logger.info(f"Test ID {test_id} deactivated by Employer {employer_id}")
-    return True
-
-
-async def update_test_questions(
-    db: AsyncSession,
-    test_id: int,
-    employer_id: uuid.UUID,
-    questions_data: list[dict[str, Any]],
-) -> list[Question]:
-    """
-    Update/overwrite all questions for a test, delegating checks to the database constraints.
-
-    Args:
-        db (AsyncSession): Database session.
-        test_id (int): Target test ID.
-        employer_id (uuid.UUID): Employer User ID.
-        questions_data (list[dict]): Question payload dicts.
-
-    Returns:
-        list[Question]: The updated Question instances.
-    """
-    test = await get_test_by_id(db, test_id, employer_id)
-
-    new_questions = []
-    for q in questions_data:
-        question = Question(
-            test_id=test.id,
-            type=q["type"],
-            content=q["content"],
-            options=q.get("options"),
-            test_cases=q.get("test_cases"),
-            correct_answer=q.get("correct_answer"),
-            points=q["points"],
-        )
-        new_questions.append(question)
-
-    test.questions = new_questions
-    db.add(test)
-    await db.flush()
-
-    logger.info(f"Updated questions for Test ID {test_id}. New count: {len(new_questions)}")
-    return new_questions
 
 
 
@@ -355,7 +176,7 @@ async def update_submission_scores(
         HTTPException: 400 if a score is below 0 or above that question's total points.
             Question ids not present in the submission are skipped.
     """
-    submission = await get_submission_by_id(db, submission_id, user_id=employer_id)
+    submission = await get_submission_by_id(db, submission_id, employer_id=employer_id)
 
     breakdown = dict(submission.submission_breakdown or {})
 
@@ -538,41 +359,6 @@ async def bulk_assign_candidates_from_csv(
     }
 
 
-async def update_test_metadata(
-    db: AsyncSession,
-    test_id: int,
-    employer_id: uuid.UUID,
-    title: str,
-    duration_minutes: int | None = None,
-    pass_score: int | None = None,
-) -> Test:
-    """
-    Update test metadata.
-
-    Args:
-        db (AsyncSession): Database session.
-        test_id (int): Test ID.
-        employer_id (uuid.UUID): Employer User ID.
-        title (str): New test title.
-        duration_minutes (Optional[int]): New test duration in minutes. Kept unchanged if None.
-        pass_score (Optional[int]): New passing score. Kept unchanged if None.
-
-    Returns:
-        Test: Updated test.
-    """
-    test = await get_test_by_id(db, test_id, employer_id)
-    test.title = title
-    if duration_minutes is not None:
-        test.duration_minutes = duration_minutes
-    if pass_score is not None:
-        test.pass_score = pass_score
-    db.add(test)
-    await db.flush()
-    await db.refresh(test)
-    logger.info(f"Updated metadata for Test ID {test_id}: title='{title}', duration={test.duration_minutes}, pass_score={test.pass_score}")
-    return test
-
-
 def create_share_link(test_id: int, expires_at: datetime, password: Optional[str]) -> dict[str, Any]:
     """
     Generate a signed shareable test registration configuration.
@@ -595,6 +381,168 @@ def create_share_link(test_id: int, expires_at: datetime, password: Optional[str
         "pwd_hash": pwd_hash,
         "signature": signature
     }
+
+
+async def duplicate_test(
+    db: AsyncSession,
+    test_id: int,
+    _id: uuid.UUID,
+) -> Test:
+    """
+    Duplicate a test owned by a creator, copying its metadata and questions.
+    """
+    stmt = (
+        select(Test)
+        .where(Test.id == test_id, Test.created_by_id == _id)
+        .options(selectinload(Test.questions))
+    )
+    res = await db.execute(stmt)
+    original = res.scalar_one_or_none()
+    if not original:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Test not found or you do not have permission to access it."
+        )
+
+    duplicated = Test(
+        created_by_id=_id,
+        title=f"{original.title} (Copy)",
+        pass_score=original.pass_score,
+        duration_minutes=original.duration_minutes,
+    )
+    db.add(duplicated)
+    await db.flush()
+
+    for q in original.questions:
+        question = Question(
+            test_id=duplicated.id,
+            type=q.type,
+            content=q.content,
+            options=q.options,
+            test_cases=q.test_cases,
+            correct_answer=q.correct_answer,
+            points=q.points,
+        )
+        db.add(question)
+
+    await db.flush()
+    await db.refresh(duplicated)
+    logger.info(f"Test duplicated successfully: ID {test_id} -> ID {duplicated.id} by Employer {_id}")
+    return duplicated
+
+
+async def delete_test(db: AsyncSession, test_id: int, _id: uuid.UUID) -> bool:
+    """
+    Delete a test owned by an employer.
+
+    Args:
+        db (AsyncSession): Database session.
+        test_id (int): Test ID to delete.
+        _id (uuid.UUID): Creator User ID.
+
+    Returns:
+        bool: True on success.
+    """
+    async with db.begin():
+        test = await get_test_by_id(db, test_id, _id)
+
+        if test.deleted:
+            logger.info(f"Test ID {test_id} was already deleted by Creator {_id}")
+            return True
+
+        test.deleted = True
+
+        stmt = select(TestAssignment).where(TestAssignment.test_id == test.id)
+        result = await db.execute(stmt)
+        assignments = result.scalars().all()
+
+        for assignment in assignments:
+            if shared.redis_client:
+                try:
+                    await shared.redis_client.delete(f"active_assignment:{test.id}:{assignment.candidate_email}")
+                except Exception:
+                    logger.exception(f"Failed to clear redis assignment cache for assignment {assignment.id}")
+
+            await db.delete(assignment)
+
+    logger.info(f"Test ID {test_id} deactivated by Creator {_id}")
+    return True
+
+
+async def update_test_questions(
+    db: AsyncSession,
+    test_id: int,
+    _id: uuid.UUID,
+    questions_data: list[dict[str, Any]],
+) -> list[Question]:
+    """
+    Update/overwrite all questions for a test, delegating checks to the database constraints.
+
+    Args:
+        db (AsyncSession): Database session.
+        test_id (int): Target test ID.
+        _id (uuid.UUID): Creator User ID.
+        questions_data (list[dict]): Question payload dicts.
+
+    Returns:
+        list[Question]: The updated Question instances.
+    """
+    test = await get_test_by_id(db, test_id, _id)
+
+    new_questions = []
+    for q in questions_data:
+        question = Question(
+            test_id=test.id,
+            type=q["type"],
+            content=q["content"],
+            options=q.get("options"),
+            test_cases=q.get("test_cases"),
+            correct_answer=q.get("correct_answer"),
+            points=q["points"],
+        )
+        new_questions.append(question)
+
+    test.questions = new_questions
+    db.add(test)
+    await db.flush()
+
+    logger.info(f"Updated questions for Test ID {test_id}. New count: {len(new_questions)}")
+    return new_questions
+
+
+async def update_test_metadata(
+    db: AsyncSession,
+    test_id: int,
+    _id: uuid.UUID,
+    title: str,
+    duration_minutes: int | None = None,
+    pass_score: int | None = None,
+) -> Test:
+    """
+    Update test metadata.
+
+    Args:
+        db (AsyncSession): Database session.
+        test_id (int): Test ID.
+        _id (uuid.UUID): Creator User ID.
+        title (str): New test title.
+        duration_minutes (Optional[int]): New test duration in minutes. Kept unchanged if None.
+        pass_score (Optional[int]): New passing score. Kept unchanged if None.
+
+    Returns:
+        Test: Updated test.
+    """
+    test = await get_test_by_id(db, test_id, _id)
+    test.title = title
+    if duration_minutes is not None:
+        test.duration_minutes = duration_minutes
+    if pass_score is not None:
+        test.pass_score = pass_score
+    db.add(test)
+    await db.flush()
+    await db.refresh(test)
+    logger.info(f"Updated metadata for Test ID {test_id}: title='{title}', duration={test.duration_minutes}, pass_score={test.pass_score}")
+    return test
 
 
 async def clear_template_filters_cache(employer_id: uuid.UUID) -> None:

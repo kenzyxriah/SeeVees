@@ -283,6 +283,7 @@ async def submit_test_answers(
         )
 
         submission = Submission(
+            test_id=assignment.test_id,
             assignment_id=assignment.id,
             candidate_email=assignment.candidate_email,
             score=total_score,
