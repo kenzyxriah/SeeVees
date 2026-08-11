@@ -33,9 +33,12 @@ export default function LandingView({ navigate }) {
         </div>
       </div>
 
-      <div>
-        <button className="btn-primary" onClick={() => navigate('register')}>
-          Register as Tutor
+      <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', justifyContent: 'center' }}>
+        <button className="btn-primary" onClick={() => navigate('register', 'EMPLOYER')}>
+          Register as Employer
+        </button>
+        <button className="btn-secondary" onClick={() => navigate('register', 'USER')}>
+          Register as User
         </button>
       </div>
     </div>

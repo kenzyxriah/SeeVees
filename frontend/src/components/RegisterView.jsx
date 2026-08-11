@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
+import { getErrorMessage } from '../utils/errors';
 
-export default function RegisterView({ navigate, register }) {
+export default function RegisterView({ navigate, register, initialRole = 'EMPLOYER' }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -8,7 +9,7 @@ export default function RegisterView({ navigate, register }) {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
-  const [role, setRole] = useState('EMPLOYER');
+  const [role, setRole] = useState(initialRole || 'EMPLOYER');
   const [error, setError] = useState('');
 
   const handleSubmit = async (e) => {
@@ -21,7 +22,7 @@ export default function RegisterView({ navigate, register }) {
     try {
       await register(email, password, firstName, lastName, role);
     } catch (err) {
-      setError(getErrorMessage(e) || 'Registration failed');
+      setError(getErrorMessage(err) || 'Registration failed');
     }
   };
 
@@ -39,6 +40,13 @@ export default function RegisterView({ navigate, register }) {
             <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.9rem' }}>Last Name</label>
             <input className="input-field" type="text" required value={lastName} onChange={(e) => setLastName(e.target.value)} />
           </div>
+        </div>
+        <div>
+          <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.9rem' }}>Account Type</label>
+          <select className="input-field" value={role} onChange={(e) => setRole(e.target.value)}>
+            <option value="USER">User</option>
+            <option value="EMPLOYER">Employer</option>
+          </select>
         </div>
         <div>
           <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.9rem' }}>Email Address</label>

@@ -7,7 +7,7 @@ from core.limiter import limiter
 from services.candidate_service import ensure_valid_token
 from lib.ast_check.util.lint import lint_python
 from lib.ast_check import run as ast_run
-
+from typing import Optional
 
 router = APIRouter(prefix="/api/v1/validation", tags=["Code Validation"])
 
@@ -15,6 +15,7 @@ router = APIRouter(prefix="/api/v1/validation", tags=["Code Validation"])
 class PythonLintRequest(BaseModel):
     code: str = Field(..., min_length=0, max_length=20000)
     token: str = Field(..., min_length=1)
+    session_token: Optional[str]
 
     class Config:
         extra = "forbid"
@@ -22,6 +23,7 @@ class PythonLintRequest(BaseModel):
 class RunCodeRequest(BaseModel):
     code: str = Field(..., min_length=0, max_length=20000)
     token: str = Field(..., min_length=1)
+    session_token: Optional[str]
 
     class Config:
         extra = "forbid"
@@ -31,7 +33,8 @@ class RunCodeRequest(BaseModel):
 @limiter.limit("120/minute")
 async def python_lint(request: Request, payload: PythonLintRequest):
     try:
-        await ensure_valid_token(payload.token)
+        if not payload.session_token:
+            await ensure_valid_token(payload.token)
         entity = {"diagnostics": lint_python(payload.code)}
         return generate_response(succeeded=True, entity=entity, message="Python lint complete")
     except Exception as e:
@@ -49,7 +52,8 @@ async def run_code(request: Request, payload: RunCodeRequest):
     """
     result = None
     try:
-        await ensure_valid_token(payload.token)
+        if not payload.session_token:
+            await ensure_valid_token(payload.token)
         result = await ast_run(payload.code)
         return generate_response(entity=result, message="Code executed successfully")
     except Exception as e:

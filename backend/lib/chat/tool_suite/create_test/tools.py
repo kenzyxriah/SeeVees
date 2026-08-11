@@ -92,6 +92,8 @@ class TestGenerationTool:
 
             payload = {
                 "test_title": parsed.test_title,
+                "pass_score": pass_score,
+                "duration_minutes": duration_minutes,
                 "generated_questions": generated_questions,
             }
             logger.info(
