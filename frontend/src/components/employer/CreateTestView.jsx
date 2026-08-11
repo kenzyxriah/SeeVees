@@ -9,7 +9,7 @@ import TemplateImportPanel from './TemplateImportPanel';
 export default function CreateTestView({ onSuccess }) {
   const [title, setTitle] = useState('');
   const [duration, setDuration] = useState(30);
-  const [passScore, setPassScore] = useState('');
+  const [passScore, setPassScore] = useState(10);
   const [questions, setQuestions] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -155,7 +155,7 @@ export default function CreateTestView({ onSuccess }) {
       const payload = {
         title,
         duration_minutes: duration,
-        pass_score: passScore === '' ? undefined : parseInt(passScore, 10),
+        pass_score: parseInt(passScore, 10),
         questions: questions.map(({ type, content, correct_answer, points, options, test_cases }) => ({
           type,
           content,
@@ -201,8 +201,8 @@ export default function CreateTestView({ onSuccess }) {
           <input className="input-field" type="number" required min="1" value={duration} onChange={(e) => setDuration(parseInt(e.target.value))} />
         </div>
         <div style={{ flex: '1', minWidth: '100px' }}>
-          <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.9rem' }}>Passing Score (optional)</label>
-          <input className="input-field" type="number" min="0" placeholder="None" value={passScore} onChange={(e) => setPassScore(e.target.value)} />
+          <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.9rem' }}>Passing Score</label>
+          <input className="input-field" type="number" min="0" value={passScore} onChange={(e) => setPassScore(e.target.value === '' ? 0 : parseInt(e.target.value))} />
         </div>
       </div>
 
