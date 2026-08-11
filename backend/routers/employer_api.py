@@ -25,6 +25,7 @@ from services.employer_service import (
 from services.user_service import (
     create_test,
 )
+from services.ai_service import generate_test_draft
 from services.email_service import send_email
 from core.config import BASE_URL
 
@@ -46,6 +47,18 @@ class CreateTestRequest(BaseModel):
     duration_minutes: int = Field(..., ge=1, le=300)
     pass_score: int | None = Field(None, ge=0)
     questions: list[QuestionPayload] = Field(..., min_length=1)
+
+    class Config:
+        extra = "forbid"
+
+
+class GenerateTestDraftRequest(BaseModel):
+    task: str = Field(..., min_length=3, max_length=2000)
+    title: Optional[str] = Field(None, max_length=255)
+    difficulty: Literal["easy", "medium", "hard"] = Field("medium")
+    num_questions: int = Field(7, ge=1, le=30)
+    duration_minutes: int = Field(30, ge=1, le=300)
+    pass_score: int = Field(10, ge=0)
 
     class Config:
         extra = "forbid"
@@ -130,6 +143,37 @@ async def create_candidate_test(
         return generate_route_error_response(route_label="Error creating test", exc=e,
             fallback_message="Could not create test due to a server error.",
         )
+
+@router.post("/tests/ai-draft")
+async def generate_employer_test_draft(
+    request: GenerateTestDraftRequest,
+    current_user: User = Depends(require_role(["EMPLOYER"])),
+):
+    """
+    Generate a test draft via AI for the employer.
+
+    The user's message is passed as the task. When a test title already exists,
+    it is appended to the prompt. pass_score defaults to 10 and duration_minutes
+    is forwarded into ``generate_test_draft``.
+    """
+    try:
+        task = request.task.strip()
+        if request.title and request.title.strip():
+            task = f"{task}\nTest title: {request.title.strip()}"
+        draft = await generate_test_draft(
+            task=task,
+            difficulty=request.difficulty,
+            num_questions=request.num_questions,
+            duration_minutes=request.duration_minutes,
+            pass_score=request.pass_score,
+        )
+        return generate_response(entity=draft, message="Test draft generated successfully")
+    except Exception as e:
+        logger.exception("Cannot generate test draft")
+        return generate_route_error_response(route_label="Error generating test draft", exc=e,
+            fallback_message="Could not generate test draft.",
+        )
+
 
 @router.post("/tests/{test_id}/duplicate")
 async def duplicate_candidate_test(

@@ -5,6 +5,7 @@ import ConfirmModal from '../ConfirmModal';
 import MarkdownEditor from '../MarkdownEditor';
 import AddToBankModal from './AddToBankModal';
 import TemplateImportPanel from './TemplateImportPanel';
+import AiGenerateTestModal from './AiGenerateTestModal';
 
 export default function CreateTestView({ onSuccess }) {
   const [title, setTitle] = useState('');
@@ -19,6 +20,7 @@ export default function CreateTestView({ onSuccess }) {
   const [addToBankQuestion, setAddToBankQuestion] = useState(null);
   const [showImportPanel, setShowImportPanel] = useState(false);
   const [showAddMenu, setShowAddMenu] = useState(false);
+  const [showAiModal, setShowAiModal] = useState(false);
   const [infoModal, setInfoModal] = useState({ isOpen: false, title: '', message: '' });
 
   const addQuestion = (type) => {
@@ -178,6 +180,26 @@ export default function CreateTestView({ onSuccess }) {
     }
   };
 
+  const handleAiAppend = (updatedTitle, updatedQuestions) => {
+    if (updatedTitle) {
+      setTitle(updatedTitle);
+    }
+    const newQs = (updatedQuestions || []).map((q, i) => ({
+      id: Date.now() + i,
+      type: q.type,
+      content: q.content,
+      correct_answer: (typeof q.correct_answer === 'string' && q.correct_answer.trim() === '') ? null : q.correct_answer,
+      points: parseInt(q.points, 10) || 5,
+      options: q.type === 'MCQ' ? q.options : null,
+      test_cases: q.test_cases || null,
+    }));
+    if (newQs.length === 0) return;
+    setQuestions(prev => [...prev, ...newQs]);
+    setActiveQuestionIdx(questions.length + newQs.length - 1);
+    setShowAiModal(false);
+    setInfoModal({ isOpen: true, title: 'Questions Added', message: `${newQs.length} AI-generated question(s) appended to this test.` });
+  };
+
   return (
     <>
     <form className="flat-card" style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }} onSubmit={handleSubmit}>
@@ -189,7 +211,31 @@ export default function CreateTestView({ onSuccess }) {
         onConfirm={submitTest}
         onCancel={() => setShowConfirm(false)}
       />
-      <h3>Create Technical Test</h3>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+        <h3 style={{ margin: 0 }}>Create Technical Test</h3>
+        <span className="tooltip-wrap">
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => setShowAiModal(true)}
+            style={{
+              width: '34px',
+              height: '34px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: 0,
+              borderRadius: '8px',
+            }}
+          >
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>
+              <path d="M5 3v4"/><path d="M19 17v4"/><path d="M3 5h4"/><path d="M17 19h4"/>
+            </svg>
+          </button>
+          <span className="tooltip-text">Generate test with AI</span>
+        </span>
+      </div>
       {error && <div style={{ color: 'var(--danger)', fontSize: '0.9rem' }}>{error}</div>}
       <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
         <div style={{ flex: '2', minWidth: '250px' }}>
@@ -440,6 +486,14 @@ export default function CreateTestView({ onSuccess }) {
         showCancel={false}
         onConfirm={() => setInfoModal({ isOpen: false, title: '', message: '' })}
         onCancel={() => setInfoModal({ isOpen: false, title: '', message: '' })}
+      />
+      <AiGenerateTestModal
+        isOpen={showAiModal}
+        currentTitle={title}
+        currentDuration={duration}
+        currentPassScore={passScore}
+        onClose={() => setShowAiModal(false)}
+        onAppend={handleAiAppend}
       />
     </>
   );

@@ -27,6 +27,14 @@ export default function ChatWithTestsView() {
   const sessionTokenRef = useRef(null);
   const toastTimerRef = useRef(null);
   const draftIndexRef = useRef(-1);
+  const chatTextareaRef = useRef(null);
+
+  useEffect(() => {
+    const el = chatTextareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  }, [input]);
 
   useEffect(() => {
     const createSession = async () => {
@@ -204,6 +212,7 @@ export default function ChatWithTestsView() {
   const inputBox = (
     <div style={{ position: 'relative' }}>
       <textarea
+        ref={chatTextareaRef}
         className="input-field"
         placeholder="Ask the AI to draft a test..."
         value={input}
@@ -214,10 +223,13 @@ export default function ChatWithTestsView() {
         style={{
           width: '100%',
           resize: 'none',
-          padding: '0.85rem 3.2rem 0.85rem 1.1rem',
+          padding: '0.85rem 3.6rem 0.85rem 1.1rem',
           borderRadius: '18px',
           fontSize: '0.95rem',
           lineHeight: '1.5',
+          overflow: 'hidden',
+          scrollbarWidth: 'none',
+          msOverflowStyle: 'none',
         }}
       />
       <button
@@ -227,9 +239,8 @@ export default function ChatWithTestsView() {
         title="Send"
         style={{
           position: 'absolute',
-          right: '0.55rem',
-          top: '50%',
-          transform: 'translateY(-50%)',
+          right: '0.75rem',
+          bottom: '0.65rem',
           width: '30px',
           height: '30px',
           borderRadius: '50%',
@@ -348,7 +359,7 @@ export default function ChatWithTestsView() {
 
               if (m.role === 'draft') {
                 return (
-                  <div key={i} style={{ display: 'flex', justifyContent: 'flex-start', maxWidth: '85%' }}>
+                  <div key={i} className="chat-msg-row" style={{ display: 'flex', justifyContent: 'flex-start', maxWidth: '100%' }}>
                     <div className="flat-card" style={{
                       margin: 0,
                       padding: '1rem 1.25rem',
@@ -399,7 +410,7 @@ export default function ChatWithTestsView() {
               }
 
               return (
-                <div key={i} style={{ display: 'flex', justifyContent: 'flex-start', maxWidth: '85%' }}>
+                <div key={i} className="chat-msg-row" style={{ display: 'flex', justifyContent: 'flex-start', maxWidth: '100%' }}>
                   <div>
                     <div style={{
                       fontSize: '0.95rem',
