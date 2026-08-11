@@ -2,11 +2,9 @@ import React from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkBreaks from 'remark-breaks';
 import remarkGfm from 'remark-gfm';
+import rehypeRaw from 'rehype-raw';
 
-// Models sometimes emit tables remark-gfm won't parse:
-// - a delimiter row first (no header row) -> inject a placeholder header
-// - a stray char (e.g. ':') before the header row -> strip leading junk
-// These keep the table rendering as a real table instead of raw pipe text.
+
 function isDelimiterRow(line) {
   const t = line.trim();
   if (!t.includes('|')) return false;
@@ -22,11 +20,7 @@ function isTableRow(line) {
 
 function normalizeMarkdown(src) {
   if (!src) return '';
-  const cleaned = src
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/?(b|strong)>/gi, '**')
-    .replace(/<\/?(i|em)>/gi, '*');
-  const lines = cleaned.split('\n');
+  const lines = src.split('\n');
   const out = [];
   for (let i = 0; i < lines.length; i += 1) {
     let line = lines[i];
@@ -43,14 +37,13 @@ function normalizeMarkdown(src) {
       // Header row had stray leading chars -> strip up to first '|'.
       out[out.length - 1] = prev.slice(prev.indexOf('|'));
     } else if ((prev === undefined || !isTableRow(prev)) && next !== undefined && isTableRow(next)) {
-      // Delimiter-first table -> inject a placeholder header row.
+
       const cols = (line.match(/\|/g) || []).length - 1;
       out.push('|' + Array(Math.max(1, cols)).fill(' ').join('|') + '|');
     }
     out.push(line);
   }
-  // Guarantee a blank line after a table: remark-gfm otherwise swallows the
-  // following paragraph into a single-cell row (first column) of the table.
+
   const result = [];
   let i = 0;
   while (i < out.length) {
@@ -74,7 +67,7 @@ function normalizeMarkdown(src) {
 export default function MarkdownContent({ content }) {
   return (
     <div className="markdown-content">
-      <ReactMarkdown remarkPlugins={[remarkBreaks, remarkGfm]}>{normalizeMarkdown(content)}</ReactMarkdown>
+      <ReactMarkdown rehypePlugins={[rehypeRaw]} remarkPlugins={[remarkBreaks, remarkGfm]}>{normalizeMarkdown(content)}</ReactMarkdown>
     </div>
   );
 }
