@@ -3,6 +3,7 @@ from models.common import *
 class RoleEnum(str, enum.Enum):
     ADMIN = "ADMIN"
     EMPLOYER = "EMPLOYER"
+    USER = "USER"
 
 
 class User(Base):

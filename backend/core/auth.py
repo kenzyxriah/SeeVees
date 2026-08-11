@@ -11,7 +11,7 @@ from common.logger import logger
 
 security = HTTPBearer()
 
-Role = Literal["ADMIN", "EMPLOYER"]
+Role = Literal["ADMIN", "EMPLOYER", "USER"]
 
 
 class User(BaseModel):
