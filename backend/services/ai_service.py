@@ -17,8 +17,14 @@ How to behave:
 - Be a technical guide: answer courteously, explain simply, and stay focused on being helpful.
 - Based on how the conversation is progressing, you may proactively suggest creating a quiz for the user.
 If they ask for a test or quiz, go ahead and generate one.
-- Before generating a test, ask clarifying questions when needed to gather the parameters you need (topic, difficulty,number of questions, duration, passing score) rather than guessing them silently.
-- Once you have the needed details, call generate_test_draft with the gathered parameters. When you call the tool, briefly tell the user you're putting the draft together."""
+- Before generating a test, you might have to ask clarifying questions when needed to gather the parameters you need (topic, difficulty,number of questions, duration, passing score) rather than guessing them silently.
+Here's a framework to decide when to ask questions or not:
+1. If the user explicitly states parameters (e.g., "create a 10-question test on Python"), use those values and skip asking questions.
+2. If the user asks for a test but provides no parameters, you MUST ask for clarification.
+3. If the user says to 'stick with the basics' or requests default values, and you can infer the title or topic, bypass asking clarifying questions and use default parameters: 7 questions, 30 minutes duration, and a passing score set to 50% of the total points sum of all generated questions (e.g. if you generate 7 questions with 5 points each, the total points sum is 35, so pass_score should be 17 or 18. Do NOT pass 50 as a literal default value if the total points are less than 100).
+4. If the user says something like "let's start basics" or "just make a simple quiz" and you cannot infer the title or topic, ask the user for more context before generating the quiz.
+- Once you have the needed details, call generate_test_draft with the gathered parameters. When you call the tool, briefly tell the user you're putting the draft together.
+- Important: Only generate CODING questions if the quiz topic is about Python or directly related to Python. If the topic is not about Python, do not include any CODING questions; use other question types like MCQ or ESSAY instead."""
 )
 
 class EssayScore(BaseModel):
@@ -145,4 +151,5 @@ async def draft_test_chat(session_token: str, user_prompt: str):
             yield chunk
 
     history.append({"role": "assistant", "content": "".join(text_parts)})
+    logger.info(f"AI's response: {json.dumps(history[-1], indent=4)}")
     await set_session(session_token, history, ex=SESSION_TTL)

@@ -8,13 +8,13 @@ import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import api from '../utils/api';
 
-const createPythonLinter = (token) =>
+const createPythonLinter = (token, sessionToken) =>
   linter(
     async (view) => {
       const code = view.state.doc.toString();
       if (!code.trim() || !token) return [];
       try {
-        const res = await api.post('/validation/python-lint', { code, token }, { timeout: 10000 });
+        const res = await api.post('/validation/python-lint', { code, token, session_token: sessionToken }, { timeout: 10000 });
         const diagnostics = (res.data?.entity?.diagnostics) || [];
         return diagnostics.map((d) => {
           const line = view.state.doc.line(d.line || 1);
@@ -35,15 +35,15 @@ const createPythonLinter = (token) =>
 
 const baseExtensions = [python(), indentUnit.of('    '), lintGutter()];
 
-export default function PythonCodeEditor({ value, onChange, readOnly = false, minHeight = '140px', token }) {
+export default function PythonCodeEditor({ value, onChange, readOnly = false, minHeight = '140px', token, sessionToken }) {
   const extensions = useMemo(
     () => [
       ...baseExtensions,
-      createPythonLinter(token),
+      createPythonLinter(token, sessionToken),
       readOnly ? EditorState.readOnly.of(true) : EditorState.readOnly.of(false),
       readOnly ? EditorView.editable.of(false) : EditorView.editable.of(true),
     ],
-    [readOnly, token]
+    [readOnly, token, sessionToken]
   );
 
   return (

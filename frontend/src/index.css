@@ -239,6 +239,7 @@ label {
 }
 
 .markdown-content table {
+  width: 100%;
   border-collapse: collapse;
   margin: 0.75rem 0;
 }
@@ -252,6 +253,7 @@ label {
 
 .markdown-content th {
   background: rgba(99, 102, 241, 0.06);
+  white-space: nowrap;
 }
 
 h1, h2, h3, h4, h5, h6 {
@@ -297,4 +299,29 @@ h1, h2, h3, h4, h5, h6 {
 }
 .no-scrollbar::-webkit-scrollbar {
   display: none;
+}
+
+.tooltip-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.tooltip-wrap .tooltip-text {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: #1e293b;
+  color: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 500;
+  padding: 0.3rem 0.6rem;
+  border-radius: 6px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+  z-index: 50;
+}
+.tooltip-wrap:hover .tooltip-text {
+  opacity: 1;
 }
