@@ -9,7 +9,7 @@ import TemplateImportPanel from './TemplateImportPanel';
 export default function CreateTestView({ onSuccess }) {
   const [title, setTitle] = useState('');
   const [duration, setDuration] = useState(30);
-  const [passScore, setPassScore] = useState(10);
+  const [passScore, setPassScore] = useState('');
   const [questions, setQuestions] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -124,6 +124,13 @@ export default function CreateTestView({ onSuccess }) {
       setError(`Question ${unsetCodingIdx + 1} is a coding question but has no expected output.`);
       return;
     }
+    // Validate ESSAY questions are within the 200 character content limit
+    const essayTooLongIdx = questions.findIndex((q) => q.type === 'ESSAY' && q.content.length > 200);
+    if (essayTooLongIdx !== -1) {
+      setActiveQuestionIdx(essayTooLongIdx);
+      setError(`Question ${essayTooLongIdx + 1} is an essay but its content exceeds 200 characters.`);
+      return;
+    }
     // Validate no option text is empty
     const emptyOptIdx = questions.findIndex(
       (q) => q.type === 'MCQ' && q.options && Object.values(q.options).some((v) => !v.trim())
@@ -148,7 +155,7 @@ export default function CreateTestView({ onSuccess }) {
       const payload = {
         title,
         duration_minutes: duration,
-        pass_score: passScore,
+        pass_score: passScore === '' ? undefined : parseInt(passScore, 10),
         questions: questions.map(({ type, content, correct_answer, points, options, test_cases }) => ({
           type,
           content,
@@ -194,8 +201,8 @@ export default function CreateTestView({ onSuccess }) {
           <input className="input-field" type="number" required min="1" value={duration} onChange={(e) => setDuration(parseInt(e.target.value))} />
         </div>
         <div style={{ flex: '1', minWidth: '100px' }}>
-          <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.9rem' }}>Passing Score</label>
-          <input className="input-field" type="number" required min="0" value={passScore} onChange={(e) => setPassScore(parseInt(e.target.value))} />
+          <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.9rem' }}>Passing Score (optional)</label>
+          <input className="input-field" type="number" min="0" placeholder="None" value={passScore} onChange={(e) => setPassScore(e.target.value)} />
         </div>
       </div>
 
@@ -217,7 +224,7 @@ export default function CreateTestView({ onSuccess }) {
               {showAddMenu && (
                 <div style={{
                   position: 'absolute', right: 0, top: 'calc(100% + 6px)', zIndex: 50, minWidth: '190px',
-                  background: 'var(--bg-card, #1e293b)', border: '1px solid var(--glass-border)',
+                  background: '#ffffff', border: '1px solid var(--glass-border)',
                   borderRadius: '10px', boxShadow: '0 8px 24px rgba(0,0,0,0.35)', overflow: 'hidden',
                 }}>
                   {[
@@ -230,7 +237,7 @@ export default function CreateTestView({ onSuccess }) {
                       type="button"
                       style={{
                         display: 'block', width: '100%', textAlign: 'left', padding: '0.6rem 0.9rem',
-                        fontSize: '0.85rem', background: 'transparent', color: 'var(--text)', border: 'none', cursor: 'pointer',
+                        fontSize: '0.85rem', background: 'transparent', color: 'var(--text-main)', border: 'none', cursor: 'pointer',
                       }}
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => { addQuestion(opt.type); setShowAddMenu(false); }}
@@ -294,6 +301,7 @@ export default function CreateTestView({ onSuccess }) {
                     value={q.content}
                     onChange={(value) => updateQuestionField(q.id, 'content', value)}
                     minHeight="160px"
+                    maxLength={q.type === 'ESSAY' ? 200 : null}
                   />
                 </div>
                 <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>

@@ -101,10 +101,16 @@ export default function ResultsView({ submissionId: initialSubmissionId }) {
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                       <div>
                         <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '0.25rem' }}>Your Answer:</span>
-                        <div style={{ margin: 0, padding: '1rem', background: 'rgba(0,0,0,0.1)', borderRadius: '6px', overflowX: 'auto', fontSize: '0.9rem', lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>
+                        <div style={{ margin: 0, padding: '1rem', borderRadius: '6px', border: '1px solid var(--glass-border)', background: 'transparent', overflowX: 'auto', fontSize: '0.9rem', lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>
                           {candidateAns || 'No Answer Submitted'}
                         </div>
                       </div>
+                      {breakdown.explanation && (
+                        <div style={{ padding: '1rem', borderRadius: '6px', background: 'rgba(99, 102, 241, 0.08)', border: '1px solid var(--glass-border)' }}>
+                          <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--text-main)', display: 'block', marginBottom: '0.35rem' }}>Grading Review:</span>
+                          <div style={{ fontSize: '0.9rem', lineHeight: 1.6, color: 'var(--text-muted)', whiteSpace: 'pre-wrap' }}>{breakdown.explanation}</div>
+                        </div>
+                      )}
                     </div>
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>

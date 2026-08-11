@@ -339,25 +339,33 @@ export default function CandidateQuizView({ token }) {
           ) : currentQuestion.type === 'ESSAY' ? (
             <div style={{ marginTop: '1rem' }}>
               <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.9rem' }}>Your Answer:</label>
-              <textarea
-                value={answers[currentQuestion.id] || ''}
-                onChange={(e) => handleChangeEssay(currentQuestion.id, e.target.value)}
-                placeholder="Write your essay answer here..."
-                style={{
-                  width: '100%',
-                  minHeight: '220px',
-                  padding: '0.75rem',
-                  borderRadius: '8px',
-                  border: '1px solid var(--glass-border)',
-                  background: 'rgba(0,0,0,0.15)',
-                  color: 'var(--text-main)',
-                  fontSize: '0.95rem',
-                  fontFamily: 'inherit',
-                  lineHeight: 1.6,
-                  resize: 'vertical',
-                  outline: 'none'
-                }}
-              />
+              <div style={{ position: 'relative' }}>
+                <textarea
+                  value={answers[currentQuestion.id] || ''}
+                  onChange={(e) => handleChangeEssay(currentQuestion.id, e.target.value)}
+                  maxLength={500}
+                  placeholder="Write your essay answer here..."
+                  style={{
+                    width: '100%',
+                    minHeight: '220px',
+                    padding: '0.75rem',
+                    paddingRight: '2.6rem',
+                    borderRadius: '8px',
+                    border: '1px solid var(--glass-border)',
+                    background: 'transparent',
+                    color: 'var(--text-main)',
+                    fontSize: '0.95rem',
+                    fontFamily: 'inherit',
+                    lineHeight: 1.6,
+                    resize: 'vertical',
+                    outline: 'none'
+                  }}
+                />
+                <EssayCharWheel
+                  current={String(answers[currentQuestion.id] || '').length}
+                  max={500}
+                />
+              </div>
             </div>
           ) : (
             <div style={{ marginTop: '1rem' }}>
@@ -467,6 +475,68 @@ export default function CandidateQuizView({ token }) {
         <p>{error || 'An error occurred during assessment.'}</p>
         <a href="/" className="btn-primary" style={{ alignSelf: 'center', marginTop: '1rem' }}>Go Home</a>
       </div>
+    </div>
+  );
+}
+
+function EssayCharWheel({ current, max }) {
+  const size = 34;
+  const stroke = 3.5;
+  const radius = (size - stroke) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const pct = max > 0 ? Math.min(1, current / max) : 0;
+  const dash = circumference * (1 - pct);
+  const nearFull = pct >= 0.8;
+  const full = pct >= 1;
+
+  return (
+    <div
+      title={`${current}/${max} characters`}
+      style={{
+        position: 'absolute',
+        right: '0.6rem',
+        bottom: '0.6rem',
+        width: size,
+        height: size,
+        pointerEvents: 'none',
+      }}
+    >
+      <svg width={size} height={size}>
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          stroke="rgba(255,255,255,0.35)"
+          strokeWidth={stroke}
+        />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          stroke={full ? 'var(--danger)' : nearFull ? 'var(--accent-gradient, #e11d48)' : 'var(--success)'}
+          strokeWidth={stroke}
+          strokeLinecap="round"
+          strokeDasharray={`${circumference} ${circumference}`}
+          strokeDashoffset={dash}
+          transform={`rotate(-90 ${size / 2} ${size / 2})`}
+        />
+      </svg>
+      <span
+        style={{
+          position: 'absolute',
+          inset: 0,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          fontSize: '0.6rem',
+          fontWeight: 700,
+          color: full ? 'var(--danger)' : 'var(--text-muted)',
+        }}
+      >
+        {current}
+      </span>
     </div>
   );
 }

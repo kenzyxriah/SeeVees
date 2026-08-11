@@ -224,6 +224,7 @@ export default function QuestionBankView() {
     if (t.type === 'MCQ' && !t.correct_answer) { setError('Please select the correct answer for this MCQ.'); return; }
     if (t.type === 'MCQ' && t.options && Object.values(t.options).some((v) => !v.trim())) { setError('All option fields must be filled.'); return; }
     if (t.type === 'CODING' && !t.correct_answer) { setError('Please provide the expected output for this coding question.'); return; }
+    if (t.type === 'ESSAY' && t.content.length > 200) { setError('Essay content must be 200 characters or fewer.'); return; }
     setError('');
     setSaving(true);
     try {
@@ -542,6 +543,7 @@ export default function QuestionBankView() {
                   value={t.content}
                   onChange={(value) => setSelectedTemplate({ ...t, content: value })}
                   minHeight="160px"
+                  maxLength={t.type === 'ESSAY' ? 200 : null}
                 />
               </div>
 

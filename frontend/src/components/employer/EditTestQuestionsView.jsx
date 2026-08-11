@@ -100,10 +100,12 @@ export default function EditTestQuestionsView({ test, onBack }) {
     if (unsetIdx !== -1) { setActiveQuestionIdx(unsetIdx); setError(`Q${unsetIdx + 1}: No correct answer selected.`); return; }
     const unsetCodingIdx = questions.findIndex((q) => q.type === 'CODING' && !q.correct_answer);
     if (unsetCodingIdx !== -1) { setActiveQuestionIdx(unsetCodingIdx); setError(`Q${unsetCodingIdx + 1}: No expected output provided.`); return; }
+    const essayTooLongIdx = questions.findIndex((q) => q.type === 'ESSAY' && q.content.length > 200);
+    if (essayTooLongIdx !== -1) { setActiveQuestionIdx(essayTooLongIdx); setError(`Q${essayTooLongIdx + 1}: Essay content must be 200 characters or fewer.`); return; }
     const emptyOptIdx = questions.findIndex((q) => q.type === 'MCQ' && q.options && Object.values(q.options).some((v) => !v.trim()));
     if (emptyOptIdx !== -1) { setActiveQuestionIdx(emptyOptIdx); setError(`Q${emptyOptIdx + 1}: All option fields must be filled.`); return; }
     const totalPoints = questions.reduce((sum, q) => sum + (parseInt(q.points) || 0), 0);
-    if (test.pass_score > totalPoints) {
+    if (test.pass_score != null && test.pass_score > totalPoints) {
       setError(`The test's passing score is set to ${test.pass_score}, but the total points of the questions is now only ${totalPoints}. Please add more questions or increase question points so candidates can pass.`);
       return;
     }
@@ -170,7 +172,7 @@ export default function EditTestQuestionsView({ test, onBack }) {
               {showAddMenu && (
                 <div style={{
                   position: 'absolute', right: 0, top: 'calc(100% + 6px)', zIndex: 50, minWidth: '190px',
-                  background: 'var(--bg-card, #1e293b)', border: '1px solid var(--glass-border)',
+                  background: '#ffffff', border: '1px solid var(--glass-border)',
                   borderRadius: '10px', boxShadow: '0 8px 24px rgba(0,0,0,0.35)', overflow: 'hidden',
                 }}>
                   {[
@@ -183,7 +185,7 @@ export default function EditTestQuestionsView({ test, onBack }) {
                       type="button"
                       style={{
                         display: 'block', width: '100%', textAlign: 'left', padding: '0.6rem 0.9rem',
-                        fontSize: '0.85rem', background: 'transparent', color: 'var(--text)', border: 'none', cursor: 'pointer',
+                        fontSize: '0.85rem', background: 'transparent', color: 'var(--text-main)', border: 'none', cursor: 'pointer',
                       }}
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => { addQuestion(opt.type); setShowAddMenu(false); }}
@@ -241,6 +243,7 @@ export default function EditTestQuestionsView({ test, onBack }) {
                 value={q.content}
                 onChange={(value) => updateQuestionField(q.id, 'content', value)}
                 minHeight="160px"
+                maxLength={q.type === 'ESSAY' ? 200 : null}
               />
             </div>
             <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
