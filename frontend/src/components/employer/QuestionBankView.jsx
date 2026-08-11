@@ -339,8 +339,59 @@ export default function QuestionBankView() {
                       </td>
                       <td style={{ padding: '1rem 1rem', textAlign: 'right' }}>
                         <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
-                          <button className="btn-secondary" style={{ padding: '0.45rem 0.8rem', fontSize: '0.82rem' }} onClick={() => openTemplate(t.id)}>View / Edit</button>
-                          <button className="btn-secondary" style={{ padding: '0.45rem 0.8rem', fontSize: '0.82rem', color: 'var(--danger)', borderColor: 'rgba(220,38,38,0.2)' }} disabled={deleting} onClick={() => setDeleteTarget(t.id)}>Delete</button>
+                          <span className="tooltip-wrap">
+                            <button
+                              type="button"
+                              onClick={() => openTemplate(t.id)}
+                              style={{
+                                width: '34px',
+                                height: '34px',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                borderRadius: '8px',
+                                border: '1px solid var(--glass-border)',
+                                background: '#ffffff',
+                                color: 'var(--text-muted)',
+                                cursor: 'pointer',
+                                transition: 'all 0.2s',
+                              }}
+                            >
+                              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                                <circle cx="12" cy="12" r="3"/>
+                              </svg>
+                            </button>
+                            <span className="tooltip-text">View / Edit</span>
+                          </span>
+                          <span className="tooltip-wrap">
+                            <button
+                              type="button"
+                              disabled={deleting}
+                              onClick={() => setDeleteTarget(t.id)}
+                              style={{
+                                width: '34px',
+                                height: '34px',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                borderRadius: '8px',
+                                border: '1px solid rgba(239, 68, 68, 0.2)',
+                                background: '#ffffff',
+                                color: 'var(--danger)',
+                                cursor: 'pointer',
+                                transition: 'all 0.2s',
+                              }}
+                            >
+                              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                <polyline points="3 6 5 6 21 6"/>
+                                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+                                <line x1="10" y1="11" x2="10" y2="17"/>
+                                <line x1="14" y1="11" x2="14" y2="17"/>
+                              </svg>
+                            </button>
+                            <span className="tooltip-text">Delete Template</span>
+                          </span>
                         </div>
                       </td>
                     </tr>
