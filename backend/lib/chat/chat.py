@@ -1,5 +1,5 @@
 import litellm
-import json
+import json, inspect
 from typing import Any, Optional, Tuple, Type, TypeVar
 from pydantic import BaseModel
 
@@ -194,3 +194,47 @@ class BYOM(BaseChat):
             return content
 
         return json.loads(content)
+    
+    async def get_response(self, history: list[dict], available_tools: dict = {}, tools_def: list = None, stream = False):
+        """Tool round trip, then stream the final answer.
+
+        Args:
+            history (list[dict]): Full chat history (system + prior turns + current
+                user message) in OpenAI message format.
+            available_tools (dict, optional): Map of tool name -> callable.
+            tools_def (list, optional): OpenAI-style ``tools`` schemas.
+            stream (bool): If True, yields each tool result as an SSE ``data:`` event.
+
+        Yields:
+            str: An SSE ``data:`` event per tool result (when ``stream`` is on),
+            then the streamed final-answer text chunks.
+
+        Raises:
+            ValueError: If the model returns no completion during the tool-call step.
+        """
+        tool_calls, message_dict = await self.generate_tool_calls(user_msg=history, tools_schema=tools_def)
+
+        if tool_calls:
+            history.append(message_dict)
+
+            for tool_call in tool_calls:
+                fn_name = tool_call.function.name
+                fn_args = json.loads(tool_call.function.arguments)
+
+                tool_fn = available_tools.get(fn_name)
+                if tool_fn is not None:
+                    result = tool_fn(**fn_args)
+                    if inspect.isawaitable(result):
+                        result = await result
+                    if fn_name == "generate_test_draft" and stream:
+                        yield f"data: {json.dumps({'tool': fn_name, 'result': result})}\n\n"
+
+                    history.append({
+                        "role": "tool",
+                        "tool_call_id": tool_call.id,
+                        "name": fn_name,
+                        "content": json.dumps(result),
+                    })
+
+        async for chunk in self.generate_stream(history):
+            yield chunk
