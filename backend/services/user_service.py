@@ -14,6 +14,7 @@ from models.user import User, RoleEnum
 from models.test import Test
 from models.question import Question
 from models.submission import Submission
+from models.assignment import TestAssignment
 from services.utils import paginate_query
 from services.grading_service import grade_submission
 from services.retrieve_service import get_test_by_id
@@ -532,3 +533,280 @@ async def get_user_submissions(
         "total_count": paginated_res["total_count"],
         "items": summary_items,
     }
+
+
+ANALYTICS_CACHE_TTL = 2 * 24 * 60 * 60  # 2 days
+
+
+def analytics_cache_key(user_email: str, user_id: uuid.UUID) -> str:
+    return f"analytics_{user_email}_{user_id}"
+
+
+async def invalidate_user_analytics(user_email: str, user_id: uuid.UUID) -> None:
+    """
+    Delete a user's cached analytics payload so it is recomputed on next fetch.
+
+    Args:
+        user_email (str): Email from the authenticated user's JWT.
+        user_id (uuid.UUID): Current authenticated user ID.
+    """
+    if not shared.redis_client:
+        logger.info("Redis unavailable; skipping analytics cache invalidation")
+        return
+    await shared.redis_client.delete(analytics_cache_key(user_email, user_id))
+    logger.info(f"Invalidated analytics cache for {user_email}")
+
+
+async def get_user_analytics(
+    db: AsyncSession,
+    user_email: str,
+    user_id: uuid.UUID,
+    refresh: bool = False,
+) -> dict[str, Any]:
+    """
+    Aggregate analytics across all of a user's submissions.
+
+    Args:
+        db (AsyncSession): Database session.
+        user_email (str): Email from the authenticated user's JWT.
+        user_id (uuid.UUID): Current authenticated user ID.
+        refresh (bool): Skip cache check if True.
+
+    Returns:
+        dict[str, Any]: Summary metrics plus per-test, per-type, timeline
+        and recent submission breakdowns.
+    """
+    cache_key = analytics_cache_key(user_email, user_id)
+
+    if shared.redis_client and not refresh:
+        cached = await shared.redis_client.get(cache_key)
+        if cached:
+            logger.info(f"Analytics served from cache for {user_email}")
+            return json.loads(cached)
+
+    stmt = (
+        select(Submission)
+        .where(Submission.candidate_email == user_email)
+        .options(
+            selectinload(Submission.test),
+        )
+        .order_by(Submission.submitted_at.asc())
+    )
+    result = await db.execute(stmt)
+    submissions: list[Submission] = list(result.scalars().all())
+
+    stmt_assigns = (
+        select(TestAssignment)
+        .where(TestAssignment.candidate_email == user_email)
+        .options(selectinload(TestAssignment.submission))
+    )
+    res_assigns = await db.execute(stmt_assigns)
+    assignments = list(res_assigns.scalars().all())
+
+    assigned_passed = 0
+    assigned_failed = 0
+    assigned_not_taken = 0
+
+    for assign in assignments:
+        if assign.submission is not None:
+            can_retake = (
+                assign.submission.assignment_id is None
+                and assign.submission.test is not None
+                and assign.submission.test.created_by_id == user_id
+            )
+            if assign.submission.is_passed:
+                assigned_passed += 1
+            else:
+                if can_retake:
+                    assigned_not_taken += 1
+                else:
+                    assigned_failed += 1
+        else:
+            assigned_not_taken += 1
+
+    assigned_total = len(assignments)
+    assigned_pass_rate = round(assigned_passed / assigned_total * 100, 1) if assigned_total > 0 else 0.0
+
+    empty_summary = {
+        "total_submissions": 0,
+        "tests_taken": 0,
+        "own_count": 0,
+        "assigned_count": 0,
+        "passed": 0,
+        "failed": 0,
+        "pass_rate": 0,
+        "average_score": 0,
+        "median_score": 0,
+        "best_score": 0,
+        "latest_score": 0,
+        "questions_attempted": 0,
+        "questions_correct": 0,
+        "accuracy": 0,
+        "assigned_passed": assigned_passed,
+        "assigned_failed": assigned_failed,
+        "assigned_not_taken": assigned_not_taken,
+        "assigned_pass_rate": assigned_pass_rate,
+    }
+
+    empty_payload = {
+        "summary": empty_summary,
+        "score_timeline": [],
+        "per_test": [],
+        "type_spread": [],
+        "recent_submissions": [],
+    }
+
+    if not submissions:
+        if shared.redis_client:
+            await shared.redis_client.set(cache_key, json.dumps(empty_payload), ex=ANALYTICS_CACHE_TTL)
+        return empty_payload
+
+    def _score_pct(sub: Submission) -> float:
+        breakdown = sub.submission_breakdown or {}
+        total_possible = sum(
+            item.get("points_possible") or 0
+            for item in breakdown.values()
+            if isinstance(item, dict)
+        )
+        if total_possible <= 0:
+            return 0.0
+        return round(sub.score / total_possible * 100, 1)
+
+    def _attempted(sub: Submission, q_id: str) -> bool:
+        answer = (sub.answers or {}).get(q_id)
+        return answer is not None and str(answer).strip() != ""
+
+    # Per-submission metrics
+    score_pcts: list[float] = []
+    timeline: list[dict[str, Any]] = []
+    recent_submissions: list[dict[str, Any]] = []
+
+    # Per-test aggregation
+    per_test_map: dict[int, dict[str, Any]] = {}
+
+    # Per-question-type aggregation
+    type_map: dict[str, dict[str, Any]] = {}
+
+    passed = 0
+    own_count = 0
+    questions_attempted = 0
+    questions_correct = 0
+
+    for sub in submissions:
+        pct = _score_pct(sub)
+        score_pcts.append(pct)
+
+        if sub.is_passed:
+            passed += 1
+        if sub.assignment_id is None:
+            own_count += 1
+
+        test_title = sub.test.title if sub.test is not None else f"Test #{sub.test_id}"
+        submitted_at_iso = sub.submitted_at.isoformat() if sub.submitted_at else None
+        timeline.append({
+            "date": submitted_at_iso,
+            "title": test_title,
+            "score_pct": pct,
+            "is_passed": sub.is_passed,
+            "test_id": sub.test_id,
+        })
+
+        recent_submissions.append({
+            "date": submitted_at_iso,
+            "title": test_title,
+            "score_pct": pct,
+            "is_passed": sub.is_passed,
+            "test_id": sub.test_id,
+        })
+
+        if sub.test_id is not None:
+            entry = per_test_map.setdefault(sub.test_id, {
+                "test_id": sub.test_id,
+                "title": test_title,
+                "attempts": 0,
+                "pcts": [],
+            })
+            entry["attempts"] += 1
+            entry["pcts"].append(pct)
+
+        breakdown = sub.submission_breakdown or {}
+        for q_id, item in breakdown.items():
+            if not isinstance(item, dict):
+                continue
+            q_type = item.get("type")
+            if not q_type:
+                continue
+            t_entry = type_map.setdefault(q_type, {"type": q_type, "attempted": 0, "correct": 0})
+            if _attempted(sub, q_id):
+                t_entry["attempted"] += 1
+                questions_attempted += 1
+                if item.get("is_correct"):
+                    t_entry["correct"] += 1
+                    questions_correct += 1
+
+    # Type spread with accuracy
+    type_spread = [
+        {
+            "type": t_entry["type"],
+            "attempted": t_entry["attempted"],
+            "correct": t_entry["correct"],
+            "accuracy": round(t_entry["correct"] / t_entry["attempted"] * 100, 1) if t_entry["attempted"] else 0,
+        }
+        for t_entry in type_map.values()
+    ]
+
+    # Per-test summary
+    per_test = [
+        {
+            "test_id": entry["test_id"],
+            "title": entry["title"],
+            "attempts": entry["attempts"],
+            "avg_score": round(sum(entry["pcts"]) / len(entry["pcts"]), 1),
+            "best_score": max(entry["pcts"]),
+        }
+        for entry in per_test_map.values()
+    ]
+
+    total = len(submissions)
+    sorted_pcts = sorted(score_pcts)
+    n = len(sorted_pcts)
+    if n % 2 == 1:
+      median = sorted_pcts[n // 2]
+    else:
+      median = (sorted_pcts[n // 2 - 1] + sorted_pcts[n // 2]) / 2
+
+    summary = {
+        "total_submissions": total,
+        "tests_taken": len(per_test),
+        "own_count": own_count,
+        "assigned_count": total - own_count,
+        "passed": passed,
+        "failed": total - passed,
+        "pass_rate": round(passed / total * 100, 1),
+        "average_score": round(sum(score_pcts) / total, 1),
+        "median_score": round(median, 1),
+        "best_score": max(score_pcts),
+        "latest_score": score_pcts[-1],
+        "questions_attempted": questions_attempted,
+        "questions_correct": questions_correct,
+        "accuracy": round(questions_correct / questions_attempted * 100, 1) if questions_attempted else 0,
+        "assigned_passed": assigned_passed,
+        "assigned_failed": assigned_failed,
+        "assigned_not_taken": assigned_not_taken,
+        "assigned_pass_rate": assigned_pass_rate,
+    }
+
+    logger.info(f"Computed analytics for {user_email} across {total} submissions")
+
+    payload = {
+        "summary": summary,
+        "score_timeline": timeline,
+        "per_test": per_test,
+        "type_spread": type_spread,
+        "recent_submissions": recent_submissions[-8:][::-1],
+    }
+
+    if shared.redis_client:
+        await shared.redis_client.set(cache_key, json.dumps(payload), ex=ANALYTICS_CACHE_TTL)
+
+    return payload

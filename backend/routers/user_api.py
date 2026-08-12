@@ -18,6 +18,8 @@ from services.user_service import (
     get_user_test_draft,
     submit_user_test,
     get_user_submissions,
+    get_user_analytics,
+    invalidate_user_analytics,
     retake_user_test,
 )
 from services.ai_service import draft_test_chat
@@ -179,6 +181,7 @@ async def create_from_ai_draft(
             pass_score=request.pass_score,
             creator_role=current_user.role,
         )
+        await invalidate_user_analytics(current_user.email, current_user.user_id)
         return generate_response(
             succeeded=True,
             entity=created_test,
@@ -271,6 +274,7 @@ async def submit_user_test_route(
             test_id=request.test_id,
             answers=request.answers,
         )
+        await invalidate_user_analytics(current_user.email, current_user.user_id)
         return generate_response(
             succeeded=True,
             entity=submission,
@@ -311,6 +315,34 @@ async def fetch_user_submissions(
         logger.exception("An unexpected error occurred while fetching user submissions")
         return generate_route_error_response(route_label="Error fetching submissions", exc=e,
             fallback_message="Could not retrieve submissions.",
+        )
+
+
+@router.get("/analytics")
+async def fetch_user_analytics(
+    refresh: bool = False,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Retrieve aggregated analytics for the current user's submissions.
+    """
+    try:
+        analytics = await get_user_analytics(
+            db=db,
+            user_email=current_user.email,
+            user_id=current_user.user_id,
+            refresh=refresh,
+        )
+        return generate_response(
+            succeeded=True,
+            entity=analytics,
+            message="Analytics retrieved successfully"
+        )
+    except Exception as e:
+        logger.exception("An unexpected error occurred while fetching user analytics")
+        return generate_route_error_response(route_label="Error fetching analytics", exc=e,
+            fallback_message="Could not retrieve analytics.",
         )
 
 
@@ -358,6 +390,7 @@ async def retake_user_submission(
             user_email=current_user.email,
             submission_id=request.submission_id,
         )
+        await invalidate_user_analytics(current_user.email, current_user.user_id)
         return generate_response(
             succeeded=True,
             entity=test_data,
