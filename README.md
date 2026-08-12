@@ -96,8 +96,10 @@ Employers build and distribute assessments via email invitation or signed sharea
 | role             |                        | pass_score       |
 | first_name       |                        | duration_minutes |
 | last_name        |                        | deleted          |
-| created_at       |                        | created_at       |
-+------------------+                        +------------------+
+| overview         |                        | created_at       |
+| skills           |                        +------------------+
+| created_at       |
++------------------+
         |                                      |
         | 1..*                                 | 1..*
         v                                      v
