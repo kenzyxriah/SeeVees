@@ -71,6 +71,50 @@ export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreT
   });
   const [showSharePassword, setShowSharePassword] = useState(false);
 
+  const [shareEmployerModal, setShareEmployerModal] = useState({ isOpen: false, testId: null, email: '' });
+  const [sharingEmployer, setSharingEmployer] = useState(false);
+  const [shareEmployerError, setShareEmployerError] = useState('');
+
+  const [actionsMenu, setActionsMenu] = useState(null);
+
+  useEffect(() => {
+    if (!actionsMenu) return undefined;
+    const handleClickOutside = (e) => {
+      if (!e.target.closest('[data-actions-menu]')) {
+        setActionsMenu(null);
+      }
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setActionsMenu(null);
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [actionsMenu]);
+
+  const toggleActionsMenu = (e, testId) => {
+    e.stopPropagation();
+    if (actionsMenu && actionsMenu.testId === testId) {
+      setActionsMenu(null);
+      return;
+    }
+    const rect = e.currentTarget.getBoundingClientRect();
+    const menuHeight = 250;
+    const openUp = rect.bottom + menuHeight > window.innerHeight;
+    setActionsMenu({
+      testId,
+      left: rect.left,
+      right: rect.right,
+      top: rect.bottom,
+      bottom: rect.top,
+      openUp,
+    });
+  };
+
+
   const getTomorrowString = () => {
     const d = new Date();
     d.setDate(d.getDate() + 1);
@@ -111,6 +155,43 @@ export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreT
         title: 'Error',
         message: 'Failed to generate share link: ' + getErrorMessage(err)
       });
+    }
+  };
+
+  const handleOpenShareEmployerModal = (testId) => {
+    setShareEmployerError('');
+    setShareEmployerModal({ isOpen: true, testId, email: '' });
+  };
+
+  const handleShareWithEmployer = async (e) => {
+    e.preventDefault();
+    const email = shareEmployerModal.email.trim();
+    if (!email) {
+      setShareEmployerError('Please enter the recipient employer email.');
+      return;
+    }
+    setSharingEmployer(true);
+    setShareEmployerError('');
+    try {
+      const res = await api.post('/employer/tests/share-with-employer', {
+        test_id: shareEmployerModal.testId,
+        recipient_email: email
+      });
+      if (res.data.succeeded) {
+        setShareEmployerModal({ isOpen: false, testId: null, email: '' });
+        setInfoModal({
+          isOpen: true,
+          title: 'Shared',
+          message: 'Test shared successfully with employer. They can now view it in their tests list.'
+        });
+        reload();
+      } else {
+        setShareEmployerError(res.data.message || 'Could not share test.');
+      }
+    } catch (err) {
+      setShareEmployerError(getErrorMessage(err) || 'Could not share test.');
+    } finally {
+      setSharingEmployer(false);
     }
   };
 
@@ -595,52 +676,16 @@ export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreT
                       {test.created_at ? new Date(test.created_at).toLocaleDateString() : '—'}
                     </td>
                     <td style={{ padding: '1rem 1rem', textAlign: 'right' }}>
-                      <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
-                        <button 
-                          className="btn-secondary" 
-                          style={{ padding: '0.45rem', borderRadius: '6px', color: 'var(--text-main)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }} 
-                          title="View Details"
-                          onClick={() => window.location.hash = `#/employer/tests/${test.id}`}
+                      <div data-actions-menu style={{ display: 'inline-block', position: 'relative' }}>
+                        <button
+                          className="btn-primary"
+                          type="button"
+                          onClick={(e) => toggleActionsMenu(e, test.id)}
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', padding: '0.5rem 1rem', fontSize: '0.85rem', borderRadius: '8px', fontWeight: 600 }}
                         >
-                          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
-                            <circle cx="12" cy="12" r="3"/>
-                          </svg>
-                        </button>
-                        <button 
-                          className="btn-secondary" 
-                          style={{ padding: '0.45rem', borderRadius: '6px', color: 'var(--text-main)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }} 
-                          title="Generate Shareable Link"
-                          onClick={() => handleOpenShareModal(test.id)}
-                        >
-                          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
-                            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
-                          </svg>
-                        </button>
-                        <button 
-                          className="btn-secondary" 
-                          style={{ padding: '0.45rem', borderRadius: '6px', color: 'var(--text-main)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }} 
-                          title="Duplicate Test"
-                          onClick={() => handleDuplicateTest(test.id)}
-                        >
-                          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
-                            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
-                          </svg>
-                        </button>
-                        <button 
-                          className="btn-secondary" 
-                          style={{ padding: '0.45rem', borderRadius: '6px', color: 'var(--danger)', borderColor: 'rgba(220,38,38,0.2)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }} 
-                          title="Delete Test"
-                          disabled={deleting} 
-                          onClick={() => handleDelete(test.id)}
-                        >
-                          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <polyline points="3 6 5 6 21 6"/>
-                            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
-                            <line x1="10" y1="11" x2="10" y2="17"/>
-                            <line x1="14" y1="11" x2="14" y2="17"/>
+                          Actions
+                          <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ transition: 'transform 0.15s', transform: actionsMenu?.testId === test.id ? 'rotate(180deg)' : 'none' }}>
+                            <polyline points="6 9 12 15 18 9"/>
                           </svg>
                         </button>
                       </div>
@@ -657,6 +702,78 @@ export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreT
           </div>
         )}
         </div>
+        {actionsMenu && (
+          <div
+            data-actions-menu
+            style={{
+              position: 'fixed',
+              top: actionsMenu.openUp ? 'auto' : actionsMenu.top + 8,
+              bottom: actionsMenu.openUp ? window.innerHeight - actionsMenu.bottom + 8 : 'auto',
+              right: window.innerWidth - actionsMenu.right,
+              minWidth: '200px',
+              background: '#ffffff',
+              border: '1px solid var(--glass-border)',
+              borderRadius: '12px',
+              boxShadow: '0 12px 32px rgba(0, 0, 0, 0.14)',
+              padding: '0.4rem',
+              zIndex: 10000,
+              animation: 'modalSlideUp 0.15s ease-out',
+            }}
+          >
+            <button
+              type="button"
+              style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', width: '100%', padding: '0.6rem 0.75rem', borderRadius: '8px', border: 'none', background: 'transparent', color: 'var(--text-main)', fontSize: '0.88rem', fontWeight: 500, cursor: 'pointer', textAlign: 'left', transition: 'background 0.15s' }}
+              onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(99,102,241,0.08)'; }}
+              onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
+              onClick={() => { const id = actionsMenu.testId; setActionsMenu(null); window.location.hash = `#/employer/tests/${id}`; }}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6366f1" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              View Details
+            </button>
+            <button
+              type="button"
+              style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', width: '100%', padding: '0.6rem 0.75rem', borderRadius: '8px', border: 'none', background: 'transparent', color: 'var(--text-main)', fontSize: '0.88rem', fontWeight: 500, cursor: 'pointer', textAlign: 'left', transition: 'background 0.15s' }}
+              onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(99,102,241,0.08)'; }}
+              onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
+              onClick={() => { const id = actionsMenu.testId; setActionsMenu(null); handleOpenShareModal(id); }}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6366f1" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+              Share Link
+            </button>
+            <button
+              type="button"
+              style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', width: '100%', padding: '0.6rem 0.75rem', borderRadius: '8px', border: 'none', background: 'transparent', color: 'var(--text-main)', fontSize: '0.88rem', fontWeight: 500, cursor: 'pointer', textAlign: 'left', transition: 'background 0.15s' }}
+              onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(99,102,241,0.08)'; }}
+              onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
+              onClick={() => { const id = actionsMenu.testId; setActionsMenu(null); handleOpenShareEmployerModal(id); }}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6366f1" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+              Share with Employer
+            </button>
+            <button
+              type="button"
+              style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', width: '100%', padding: '0.6rem 0.75rem', borderRadius: '8px', border: 'none', background: 'transparent', color: 'var(--text-main)', fontSize: '0.88rem', fontWeight: 500, cursor: 'pointer', textAlign: 'left', transition: 'background 0.15s' }}
+              onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(99,102,241,0.08)'; }}
+              onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
+              onClick={() => { const id = actionsMenu.testId; setActionsMenu(null); handleDuplicateTest(id); }}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6366f1" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              Duplicate
+            </button>
+            <div style={{ height: '1px', background: 'var(--glass-border)', margin: '0.3rem 0' }} />
+            <button
+              type="button"
+              disabled={deleting}
+              style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', width: '100%', padding: '0.6rem 0.75rem', borderRadius: '8px', border: 'none', background: 'transparent', color: 'var(--danger)', fontSize: '0.88rem', fontWeight: 600, cursor: deleting ? 'not-allowed' : 'pointer', textAlign: 'left', transition: 'background 0.15s', opacity: deleting ? 0.5 : 1 }}
+              onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(220,38,38,0.08)'; }}
+              onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
+              onClick={() => { const id = actionsMenu.testId; setActionsMenu(null); handleDelete(id); }}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
+              Delete Test
+            </button>
+          </div>
+        )}
         {shareModal.isOpen && (
           <div style={{
             position: 'fixed',
@@ -747,6 +864,50 @@ export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreT
                   </button>
                 </>
               )}
+            </form>
+          </div>
+        )}
+        {shareEmployerModal.isOpen && (
+          <div style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            background: 'rgba(0, 0, 0, 0.4)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 9999
+          }}>
+            <form onSubmit={handleShareWithEmployer} className="glass-card" style={{ width: '100%', maxWidth: '460px', display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+              <h3 style={{ margin: 0 }}>Share Test with Employer</h3>
+              <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--text-muted)' }}>
+                Share this entire test with another registered employer. A new copy will be added to their tests list.
+              </p>
+              {shareEmployerError && (
+                <div style={{ padding: '0.6rem 0.8rem', borderRadius: '8px', border: '1px solid rgba(239, 68, 68, 0.3)', background: 'rgba(239, 68, 68, 0.08)', color: 'var(--danger)', fontSize: '0.85rem' }}>
+                  {shareEmployerError}
+                </div>
+              )}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                <label style={{ fontSize: '0.9rem', fontWeight: 600 }}>Recipient Employer Email</label>
+                <input
+                  type="email"
+                  className="input-field"
+                  required
+                  placeholder="employer@example.com"
+                  value={shareEmployerModal.email}
+                  onChange={e => setShareEmployerModal(prev => ({ ...prev, email: e.target.value }))}
+                />
+              </div>
+              <div style={{ display: 'flex', gap: '0.75rem', marginTop: '0.5rem' }}>
+                <button type="submit" className="btn-primary" disabled={sharingEmployer} style={{ flex: 1 }}>
+                  {sharingEmployer ? 'Sharing...' : 'Share Test'}
+                </button>
+                <button type="button" className="btn-secondary" onClick={() => setShareEmployerModal({ isOpen: false, testId: null, email: '' })}>Cancel</button>
+              </div>
             </form>
           </div>
         )}

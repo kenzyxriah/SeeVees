@@ -21,6 +21,7 @@ from services.employer_service import (
     delete_test,
     update_test_questions,
     update_test_metadata,
+    share_test_with_employer,
 )
 from services.user_service import (
     create_test,
@@ -94,10 +95,17 @@ class UpdateTestMetadataRequest(BaseModel):
     class Config:
         extra = "forbid"
 
-class ShareLinkRequest(BaseModel):
+class ShareWithEmployerRequest(BaseModel):
     test_id: int
-    expires_at: datetime
-    password: Optional[str] = None
+    recipient_email: str
+
+    @field_validator("recipient_email")
+    @classmethod
+    def validate_email(cls, v: str) -> str:
+        email_clean = v.strip().lower()
+        if not email_clean or "@" not in email_clean:
+            raise ValueError("Invalid recipient email address")
+        return email_clean
 
     class Config:
         extra = "forbid"
@@ -556,32 +564,41 @@ async def bulk_assign_candidates(
         )
 
 
-@router.post("/tests/share-link")
-async def generate_test_share_link(
-    payload: ShareLinkRequest,
+@router.post("/tests/share-with-employer")
+async def share_test_to_employer(
+    request: ShareWithEmployerRequest,
     current_user: User = Depends(require_role(["EMPLOYER"])),
     db: AsyncSession = Depends(get_db)
 ):
     """
-    Generate a signed stateless shareable link for test self-assignment.
+    Share an entire test instance with another registered employer by email.
     """
     try:
-        await get_test_by_id(db=db, test_id=payload.test_id, user_id=current_user.user_id)
-        
-        link_data = create_share_link(
-            test_id=payload.test_id,
-            expires_at=payload.expires_at,
-            password=payload.password
+        shared_test = await share_test_with_employer(
+            db=db,
+            test_id=request.test_id,
+            employer_id=current_user.user_id,
+            recipient_email=request.recipient_email,
         )
         return generate_response(
-            entity=link_data,
-            message="Share link configurations created successfully"
+            entity={
+                "id": shared_test.id,
+                "title": shared_test.title,
+                "duration_minutes": shared_test.duration_minutes,
+                "pass_score": shared_test.pass_score,
+            },
+            message="Test shared with employer successfully"
         )
     except Exception as e:
-        logger.exception("Failed to generate share link")
-        return generate_route_error_response(route_label="Error generating share link", exc=e,
-            fallback_message="Could not generate share link.",
-            allowed_details=["Test not found", "Access denied: You are not the creator of this test"]
+        logger.exception("Cannot share test with employer")
+        return generate_route_error_response(route_label="Error sharing test with employer", exc=e,
+            fallback_message="Could not share test with employer.",
+            allowed_details=[
+                "Test not found or you do not have permission to access it.",
+                "Recipient employer not found with this email.",
+                "Recipient must be a registered employer account.",
+                "You cannot share a test with yourself."
+            ]
         )
 
 

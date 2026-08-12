@@ -19,6 +19,7 @@ from models.question import Question
 from models.question_bank import QuestionTemplate
 from models.assignment import TestAssignment, AssignmentStatusEnum
 from models.submission import Submission
+from models.user import User, RoleEnum
 from services.retrieve_service import (get_test_by_id, get_question_template_by_id,
                                        get_submission_by_id,
                                        recreate_template_filters_cache)
@@ -794,6 +795,91 @@ async def rename_question_category(
     await recreate_template_filters_cache(db, employer_id)
     logger.info(f"Category '{old_category}' renamed to '{new_category}' for Employer {employer_id} ({len(templates)} templates)")
     return len(templates)
+
+
+async def share_test_with_employer(
+    db: AsyncSession,
+    test_id: int,
+    employer_id: uuid.UUID,
+    recipient_email: str,
+) -> Test:
+    """
+    Share an entire test with another registered employer by email.
+
+    Args:
+        db (AsyncSession): Database session.
+        test_id (int): Test ID to share.
+        employer_id (uuid.UUID): Sender employer User ID.
+        recipient_email (str): Recipient employer email address.
+
+    Returns:
+        Test: Newly created Test instance owned by the recipient employer.
+
+    Raises:
+        HTTPException: 404 if test or recipient not found, 400 if invalid recipient role or self-share.
+    """
+    test_stmt = (
+        select(Test)
+        .where(Test.id == test_id, Test.created_by_id == employer_id)
+        .options(selectinload(Test.questions))
+    )
+    test_res = await db.execute(test_stmt)
+    original = test_res.scalar_one_or_none()
+    if not original:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Test not found or you do not have permission to access it."
+        )
+
+    clean_email = recipient_email.strip().lower()
+    user_stmt = select(User).where(User.email == clean_email)
+    user_res = await db.execute(user_stmt)
+    recipient = user_res.scalar_one_or_none()
+
+    if not recipient:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Recipient employer not found with this email."
+        )
+
+    if recipient.role != RoleEnum.EMPLOYER:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Recipient must be a registered employer account."
+        )
+
+    if recipient.id == employer_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="You cannot share a test with yourself."
+        )
+
+    shared_test = Test(
+        created_by_id=recipient.id,
+        creator_role=RoleEnum.EMPLOYER,
+        title=f"{original.title} (Shared)",
+        pass_score=original.pass_score,
+        duration_minutes=original.duration_minutes,
+    )
+    db.add(shared_test)
+    await db.flush()
+
+    for q in original.questions:
+        question = Question(
+            test_id=shared_test.id,
+            type=q.type,
+            content=q.content,
+            options=q.options,
+            test_cases=q.test_cases,
+            correct_answer=q.correct_answer,
+            points=q.points,
+        )
+        db.add(question)
+
+    await db.flush()
+    await db.refresh(shared_test)
+    logger.info(f"Test ID {test_id} shared by Employer {employer_id} with Employer {recipient.id} as new Test ID {shared_test.id}")
+    return shared_test
 
 
 
