@@ -9,7 +9,7 @@ from common.api_response import generate_response, generate_error_response, gene
 from common.logger import logger
 from core.database import get_db
 from core.auth import get_current_user, User
-from services.user_service import get_user_profile, update_user_profile
+from services.user_service import get_user_profile, update_user_profile, get_public_user_profile
 from services.retrieve_service import get_submission_by_id
 from services.user_service import (
     create_test_from_draft as create_test_from_generated_draft,
@@ -34,6 +34,8 @@ class UpdateProfileRequest(BaseModel):
     username: Optional[str] = Field(None, min_length=3, max_length=30)
     first_name: Optional[str] = Field(None, min_length=1, max_length=30)
     last_name: Optional[str] = Field(None, min_length=1, max_length=30)
+    overview: Optional[str] = Field(None, max_length=2000)
+    skills: Optional[list[str]] = Field(None, max_length=100)
 
     class Config:
         extra = "forbid"
@@ -116,7 +118,9 @@ async def patch_profile(
             old_password=request.old_password,
             username=request.username,
             first_name=request.first_name,
-            last_name=request.last_name
+            last_name=request.last_name,
+            overview=request.overview,
+            skills=request.skills,
         )
         return generate_response(
             succeeded=True,
@@ -343,6 +347,36 @@ async def fetch_user_analytics(
         logger.exception("An unexpected error occurred while fetching user analytics")
         return generate_route_error_response(route_label="Error fetching analytics", exc=e,
             fallback_message="Could not retrieve analytics.",
+        )
+
+
+@router.get("/public/{user_id}")
+async def fetch_public_profile(
+    user_id: uuid.UUID,
+    refresh: bool = False,
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Retrieve a publicly shareable profile (basic info, overview, skills, analytics).
+
+    No authentication is required; anyone with the link can view it.
+    """
+    try:
+        public_profile = await get_public_user_profile(
+            db=db,
+            user_id=user_id,
+            refresh=refresh,
+        )
+        return generate_response(
+            succeeded=True,
+            entity=public_profile,
+            message="Public profile retrieved successfully"
+        )
+    except Exception as e:
+        logger.exception("An unexpected error occurred while fetching public profile")
+        return generate_route_error_response(route_label="Error fetching public profile", exc=e,
+            fallback_message="Could not retrieve public profile.",
+            allowed_details=["User profile not found"]
         )
 
 

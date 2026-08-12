@@ -20,6 +20,8 @@ class User(Base):
     first_name: str = Column(String(100), nullable=False)
     last_name: str = Column(String(100), nullable=False)
     role: RoleEnum = Column(SQLEnum(RoleEnum), nullable=False)
+    overview: Optional[str] = Column(Text, nullable=True)
+    skills: Optional[list[str]] = Column(JSONB, nullable=True)
     created_at: dt = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
     created_tests = relationship("Test", back_populates="creator", cascade="all, delete-orphan")
@@ -34,6 +36,8 @@ class User(Base):
         last_name: str,
         role: RoleEnum,
         username: Optional[str] = None,
+        overview: Optional[str] = None,
+        skills: Optional[list[str]] = None,
         id: Optional[uuid.UUID] = None,
         created_at: Optional[dt] = None,
         **kwargs: Any,
@@ -45,6 +49,8 @@ class User(Base):
             first_name=first_name,
             last_name=last_name,
             role=role,
+            overview=overview,
+            skills=skills,
             id=id,
             created_at=created_at,
             **kwargs,

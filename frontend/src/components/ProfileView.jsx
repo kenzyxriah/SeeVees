@@ -7,6 +7,9 @@ export default function ProfileView({ user, onClose }) {
   const [loading, setLoading] = useState(true);
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
+  const [overview, setOverview] = useState('');
+  const [skills, setSkills] = useState([]);
+  const [skillInput, setSkillInput] = useState('');
   const [password, setPassword] = useState('');
   const [oldPassword, setOldPassword] = useState('');
   const [showPasswordSection, setShowPasswordSection] = useState(false);
@@ -15,6 +18,9 @@ export default function ProfileView({ user, onClose }) {
   const [updating, setUpdating] = useState(false);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+  const [copied, setCopied] = useState(false);
+
+  const isUserRole = (profile?.role || user?.role) === 'USER';
 
   const fetchProfile = async () => {
     try {
@@ -24,6 +30,8 @@ export default function ProfileView({ user, onClose }) {
         setProfile(data);
         setFirstName(data.first_name || '');
         setLastName(data.last_name || '');
+        setOverview(data.overview || '');
+        setSkills(Array.isArray(data.skills) ? data.skills : []);
       } else {
         setError(res.data.message);
       }
@@ -37,6 +45,39 @@ export default function ProfileView({ user, onClose }) {
   useEffect(() => {
     fetchProfile();
   }, []);
+
+  const shareLink = () => {
+    const id = profile?.user_id || user?.user_id;
+    return `${window.location.origin}/#/profile/share/${id}`;
+  };
+
+  const handleCopyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(shareLink());
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setError('Could not copy the link.');
+    }
+  };
+
+  const handleSkillAdd = () => {
+    const val = skillInput.trim();
+    if (!val) return;
+    if (!skills.some((s) => s.toLowerCase() === val.toLowerCase())) {
+      setSkills((prev) => [...prev, val]);
+    }
+    setSkillInput('');
+  };
+
+  const handleSkillKeyDown = (e) => {
+    if (e.key === 'Enter' || e.key === ',') {
+      e.preventDefault();
+      handleSkillAdd();
+    } else if (e.key === 'Backspace' && skillInput === '' && skills.length > 0) {
+      setSkills((prev) => prev.slice(0, -1));
+    }
+  };
 
   const handleUpdate = async (e) => {
     e.preventDefault();
@@ -67,6 +108,10 @@ export default function ProfileView({ user, onClose }) {
         first_name: firstName,
         last_name: lastName
       };
+      if (isUserRole) {
+        payload.overview = overview;
+        payload.skills = skills;
+      }
       if (showPasswordSection) {
         payload.password = password;
         payload.old_password = oldPassword;
@@ -74,17 +119,23 @@ export default function ProfileView({ user, onClose }) {
       const res = await api.patch('/users/profile', payload);
       if (res.data.succeeded) {
         setSuccessMsg('Profile updated successfully.');
+        setTimeout(() => {
+          setSuccessMsg('');
+        }, 3000);
         setPassword('');
         setOldPassword('');
         setShowPasswordSection(false);
         const data = res.data.entity;
+        setProfile(data);
         setFirstName(data.first_name || '');
         setLastName(data.last_name || '');
+        setOverview(data.overview || '');
+        setSkills(Array.isArray(data.skills) ? data.skills : []);
       } else {
         setError(res.data.message);
       }
-    } catch (e) {
-      setError(getErrorMessage(e) || 'Failed to update profile.');
+    } catch (err) {
+      setError(getErrorMessage(err) || 'Failed to update profile.');
     } finally {
       setUpdating(false);
     }
@@ -109,10 +160,27 @@ export default function ProfileView({ user, onClose }) {
         <button onClick={onClose} style={{ background: 'none', border: 'none', fontSize: '1.2rem', cursor: 'pointer', color: 'var(--text-muted)', padding: '0.25rem' }}>✕</button>
       </div>
 
+      {isUserRole && (
+        <div style={{ padding: '1rem 1.25rem', borderRadius: '12px', background: 'linear-gradient(135deg, rgba(99,102,241,0.08), rgba(168,85,247,0.06))', border: '1px solid var(--glass-border)', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+          <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-main)' }}>Share your profile</div>
+          <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', lineHeight: 1.5 }}>
+            Anyone with this link can view your overview, skills and performance analytics.
+          </div>
+          <button
+            type="button"
+            className={copied ? 'btn-primary' : 'btn-secondary'}
+            onClick={handleCopyLink}
+            style={{ width: '100%', fontSize: '0.85rem', padding: '0.55rem' }}
+          >
+            {copied ? '✓ Link copied!' : '🔗 Copy share link'}
+          </button>
+        </div>
+      )}
+
       <form style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }} onSubmit={handleUpdate}>
         {error && <div style={{ color: 'var(--danger)', fontSize: '0.85rem' }}>{error}</div>}
         {successMsg && <div style={{ color: 'var(--success)', fontSize: '0.85rem', fontWeight: 600 }}>{successMsg}</div>}
-        
+
         <div>
           <label style={{ display: 'block', marginBottom: '0.4rem', fontSize: '0.8rem', color: 'var(--text-muted)' }}>Email Address</label>
           <input className="input-field" type="email" disabled value={profile?.email || ''} style={{ opacity: 0.7, cursor: 'not-allowed' }} />
@@ -132,6 +200,58 @@ export default function ProfileView({ user, onClose }) {
           <label style={{ display: 'block', marginBottom: '0.4rem', fontSize: '0.8rem' }}>Last Name</label>
           <input className="input-field" type="text" required value={lastName} onChange={(e) => setLastName(e.target.value)} />
         </div>
+
+        {isUserRole && (
+          <>
+            <div>
+              <label style={{ display: 'block', marginBottom: '0.4rem', fontSize: '0.8rem' }}>Overview / About</label>
+              <textarea
+                className="input-field"
+                rows={4}
+                placeholder="Tell people a little about yourself — background, interests, what you're learning..."
+                value={overview}
+                maxLength={2000}
+                onChange={(e) => setOverview(e.target.value)}
+                style={{ resize: 'vertical', minHeight: '90px', lineHeight: 1.5 }}
+              />
+            </div>
+
+            <div>
+              <label style={{ display: 'block', marginBottom: '0.4rem', fontSize: '0.8rem' }}>Skills</label>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                {skills.length > 0 && (
+                  <div className="no-scrollbar" style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
+                    {skills.map((skill, idx) => (
+                      <span
+                        key={`${skill}-${idx}`}
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', background: 'rgba(99,102,241,0.1)', color: '#4f46e5', padding: '0.25rem 0.6rem', borderRadius: '999px', fontSize: '0.78rem', fontWeight: 600 }}
+                      >
+                        {skill}
+                        <button
+                          type="button"
+                          onClick={() => setSkills((prev) => prev.filter((_, i) => i !== idx))}
+                          style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit', padding: 0, display: 'flex', fontSize: '0.85rem', lineHeight: 1 }}
+                          title="Remove skill"
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+                <input
+                  className="input-field"
+                  type="text"
+                  placeholder="Type a skill and press Enter"
+                  value={skillInput}
+                  onChange={(e) => setSkillInput(e.target.value)}
+                  onKeyDown={handleSkillKeyDown}
+                  onBlur={handleSkillAdd}
+                />
+              </div>
+            </div>
+          </>
+        )}
 
         <div style={{ borderTop: '1px solid var(--glass-border)', paddingTop: '1rem' }}>
           <button

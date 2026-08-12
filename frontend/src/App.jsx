@@ -11,6 +11,7 @@ import UserDashboard from './components/user/UserDashboard';
 import CandidateQuizView from './components/CandidateQuizView';
 import ResultsView from './components/ResultsView';
 import ShareTestRegistrationView from './components/ShareTestRegistrationView';
+import PublicProfileView from './components/PublicProfileView';
 
 export default function App() {
   const { user, loading, login, register, logout } = useAuth();
@@ -18,6 +19,7 @@ export default function App() {
   const [candidateToken, setCandidateToken] = useState('');
   const [shareTestId, setShareTestId] = useState(null);
   const [shareQueryParams, setShareQueryParams] = useState(null);
+  const [publicProfileId, setPublicProfileId] = useState(null);
   
   const [activeTab, setActiveTab] = useState(() => {
     const hash = window.location.hash;
@@ -89,6 +91,10 @@ export default function App() {
         setShareTestId(testId);
         const queryString = hash.includes('?') ? hash.split('?')[1] : '';
         setShareQueryParams(new URLSearchParams(queryString));
+      } else if (hash.startsWith('#/profile/share/')) {
+        setCurrentView('public-profile');
+        const profileId = hash.replace('#/profile/share/', '').split('?')[0];
+        setPublicProfileId(profileId);
       }
     };
 
@@ -103,7 +109,8 @@ export default function App() {
     if (loading) return; // wait until auth check is done
     const isResultsView = window.location.pathname.includes('/assessment/result/');
     const isShareView = window.location.hash.startsWith('#/test/share/');
-    if (pendingToken || isResultsView || isShareView) {
+    const isPublicProfile = window.location.hash.startsWith('#/profile/share/');
+    if (pendingToken || isResultsView || isShareView || isPublicProfile) {
       if (pendingToken) {
         setCandidateToken(pendingToken);
         window.location.hash = `#/assessment/take?token=${pendingToken}`;
@@ -117,7 +124,7 @@ export default function App() {
     if (loading) return;
     const hash = window.location.hash;
     const pathname = window.location.pathname;
-    if (hash.startsWith('#/assessment/take') || hash.startsWith('#/test/share/') || pathname.includes('/assessment/result/')) {
+    if (hash.startsWith('#/assessment/take') || hash.startsWith('#/test/share/') || hash.startsWith('#/profile/share/') || pathname.includes('/assessment/result/')) {
       return;
     }
     if (user) {
@@ -134,7 +141,7 @@ export default function App() {
       }
     } else {
       // If candidate is not taking assessment, and user is logged out, go to landing
-      if (hash !== '#/' && !hash.startsWith('#/login') && !hash.startsWith('#/register') && !hash.startsWith('#/test/share/')) {
+      if (hash !== '#/' && !hash.startsWith('#/login') && !hash.startsWith('#/register') && !hash.startsWith('#/test/share/') && !hash.startsWith('#/profile/share/')) {
         window.location.hash = '#/';
       }
     }
@@ -506,6 +513,7 @@ export default function App() {
           {currentView === 'assessment-take' && <CandidateQuizView token={candidateToken} />}
           {currentView === 'results-view' && <ResultsView />}
           {currentView === 'share-test-register' && <ShareTestRegistrationView testId={shareTestId} queryParams={shareQueryParams} />}
+          {currentView === 'public-profile' && <PublicProfileView userId={publicProfileId} />}
         </main>
 
         {/* Profile Sidebar (slides in from the right) */}

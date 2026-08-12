@@ -28,21 +28,55 @@ def format_profile(user: User) -> dict[str, Any]:
         user (User): The SQLAlchemy User model instance.
 
     Returns:
-        dict[str, Any]: Profile dictionary excluding user ID and formatted created_at timestamp.
+        dict[str, Any]: Profile dictionary excluding password hash and formatted created_at timestamp.
     """
     return {
+        "user_id": str(user.id),
         "email": user.email,
         "username": user.username,
         "first_name": user.first_name,
         "last_name": user.last_name,
         "role": user.role,
+        "overview": user.overview,
+        "skills": user.skills or [],
         "created_at": user.created_at.strftime("%y-%m-%d %H:%M:%S") if user.created_at else None
     }
+
+
+PROFILE_CACHE_TTL = 2 * 24 * 60 * 60  # 2 days
+
+
+def profile_cache_key(user_id: uuid.UUID) -> str:
+    return f"user_profile:{user_id}"
+
+
+async def cache_user_profile(user: User) -> None:
+    """
+    Persist a user's formatted profile in Redis under ``user_profile:{user_id}``.
+
+    Re-saving is idempotent; there is no invalidation step. Callers simply
+    re-save (e.g. after a profile update) to refresh the cached payload.
+
+    Args:
+        user (User): The User model instance whose profile should be cached.
+    """
+    if not shared.redis_client:
+        logger.info("Redis unavailable; skipping profile cache save")
+        return
+    await shared.redis_client.set(
+        profile_cache_key(user.id),
+        json.dumps(format_profile(user)),
+        ex=PROFILE_CACHE_TTL,
+    )
+    logger.info(f"Cached profile for {user.email} (TTL 2 days)")
 
 
 async def get_user_profile(db: AsyncSession, user_id: uuid.UUID) -> dict[str, Any]:
     """
     Retrieve and format the profile details of a user by their unique user ID.
+
+    Results are cached in Redis under ``user_profile:{user_id}`` for 2 days and
+    served from cache when available.
 
     Args:
         db (AsyncSession): Database session.
@@ -54,6 +88,14 @@ async def get_user_profile(db: AsyncSession, user_id: uuid.UUID) -> dict[str, An
     Raises:
         ValueError: If the user does not exist in the database.
     """
+    cache_key = profile_cache_key(user_id)
+
+    if shared.redis_client:
+        cached = await shared.redis_client.get(cache_key)
+        if cached:
+            logger.info(f"Profile served from cache for {user_id}")
+            return json.loads(cached)
+
     stmt = select(User).where(User.id == user_id)
     result = await db.execute(stmt)
     user = result.scalar_one_or_none()
@@ -65,7 +107,59 @@ async def get_user_profile(db: AsyncSession, user_id: uuid.UUID) -> dict[str, An
             detail="User profile not found"
         )
 
-    return format_profile(user)
+    profile = format_profile(user)
+    await cache_user_profile(user)
+    return profile
+
+
+async def get_public_user_profile(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    refresh: bool = False,
+) -> dict[str, Any]:
+    """
+    Build a public shareable profile payload (no auth required).
+
+    Combines the user's basic info and overview/skills with their analytics.
+    Accessible by anyone with the share link, so no sensitive data such as
+    passwords is included.
+
+    Args:
+        db (AsyncSession): Database session.
+        user_id (uuid.UUID): UUID of the user whose profile is requested.
+        refresh (bool): Skip cached analytics if True.
+
+    Returns:
+        dict[str, Any]: Public profile + analytics dictionary.
+
+    Raises:
+        HTTPException: 404 if the user does not exist.
+    """
+    stmt = select(User).where(User.id == user_id)
+    result = await db.execute(stmt)
+    user = result.scalar_one_or_none()
+
+    if not user:
+        logger.warning(f"Public profile fetch failed: User {user_id} not found")
+        raise HTTPException(
+            status_code=404,
+            detail="User profile not found"
+        )
+
+    profile = format_profile(user)
+    analytics = await get_user_analytics(
+        db=db,
+        user_email=user.email,
+        user_id=user.id,
+        refresh=refresh,
+    )
+
+    logger.info(f"Serving public profile for {user.email}")
+
+    return {
+        "profile": profile,
+        "analytics": analytics,
+    }
 
 
 async def update_user_profile(
@@ -75,7 +169,9 @@ async def update_user_profile(
     old_password: Optional[str] = None,
     username: Optional[str] = None,
     first_name: Optional[str] = None,
-    last_name: Optional[str] = None
+    last_name: Optional[str] = None,
+    overview: Optional[str] = None,
+    skills: Optional[list[str]] = None
 ) -> dict[str, Any]:
     """
     Update profile details for a given user ID.
@@ -88,6 +184,8 @@ async def update_user_profile(
         username (Optional[str], optional): New username. Enforces uniqueness.
         first_name (Optional[str], optional): New first name.
         last_name (Optional[str], optional): New last name.
+        overview (Optional[str], optional): Short about/overview text. Pass empty string to clear.
+        skills (Optional[list[str]], optional): List of skill tags. Pass empty list to clear.
 
     Returns:
         dict[str, Any]: The updated and formatted profile dictionary.
@@ -132,11 +230,19 @@ async def update_user_profile(
     if last_name is not None:
         user.last_name = last_name
 
+    if overview is not None:
+        user.overview = overview.strip() if isinstance(overview, str) else None
+
+    if skills is not None:
+        user.skills = [str(s).strip() for s in skills if str(s).strip()]
+
     db.add(user)
     await db.flush()
 
     logger.info(f"User profile updated successfully: {user.email}")
-    return format_profile(user)
+    profile = format_profile(user)
+    await cache_user_profile(user)
+    return profile
 
 
 

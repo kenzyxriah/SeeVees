@@ -6,3 +6,4 @@ venv/
 .vscode/
 integration_tests/
 seeveses_env/
+backend/run_migration.py
