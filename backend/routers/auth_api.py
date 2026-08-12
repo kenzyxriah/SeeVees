@@ -250,6 +250,7 @@ async def forgot_password(
         logger.exception("An unexpected error occurred during forgot password request")
         return generate_route_error_response(route_label="Error requesting password reset", exc=e,
             fallback_message="Could not request password reset.",
+            allowed_details={"User with this email does not exist"},
         )
 
 
