@@ -22,6 +22,64 @@ const AMBER = '#f59e0b';
 
 const TYPE_COLORS = { MCQ: INDIGO, CODING: PURPLE, ESSAY: AMBER };
 
+const ProgressCircle = ({ score, isPassed }) => {
+  const radius = 16;
+  const strokeWidth = 3;
+  const circumference = 2 * Math.PI * radius;
+  const scoreNum = parseFloat(score) || 0;
+  const offset = circumference - (scoreNum / 100) * circumference;
+
+  const color = (() => {
+    if (scoreNum < 50) return '#dc2626';
+    if (scoreNum < 75) return '#f59e0b';
+    return '#10b981';
+  })();
+
+  const trackColor = '#eef2f6';
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.15rem' }}>
+      <div style={{ width: '42px', height: '42px', position: 'relative' }}>
+        <svg width="100%" height="100%" viewBox="0 0 38 38" style={{ transform: 'rotate(-90deg)' }}>
+          <circle
+            cx="19"
+            cy="19"
+            r={radius}
+            stroke={trackColor}
+            strokeWidth={strokeWidth}
+            fill="none"
+          />
+          <circle
+            cx="19"
+            cy="19"
+            r={radius}
+            stroke={color}
+            strokeWidth={strokeWidth}
+            strokeDasharray={circumference}
+            strokeDashoffset={offset}
+            strokeLinecap="round"
+            fill="none"
+            style={{ transition: 'stroke-dashoffset 0.35s' }}
+          />
+        </svg>
+        <div style={{
+          position: 'absolute',
+          inset: 0,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          fontSize: '0.7rem',
+          fontWeight: 800,
+          color: 'var(--text-main)',
+          fontFamily: 'sans-serif'
+        }}>
+          {Math.round(scoreNum)}<span style={{ fontSize: '0.5rem', fontWeight: 600, marginLeft: '0.5px' }}>%</span>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 const formatDateShort = (value) => {
   if (!value) return '—';
   const d = new Date(value);
@@ -286,21 +344,8 @@ export default function AnalyticsDashboard({ data }) {
                   <div style={{ fontWeight: 600, fontSize: '0.92rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{sub.title}</div>
                   <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{formatDateFull(sub.date)}</div>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center' }}>
-                  <span
-                    style={{
-                      fontSize: '1rem',
-                      fontWeight: 800,
-                      color: (() => {
-                        const score = parseFloat(sub.score_pct);
-                        if (score < 50) return '#dc2626';
-                        if (score < 75) return '#f59e0b';
-                        return '#10b981';
-                      })()
-                    }}
-                  >
-                    {sub.score_pct}%
-                  </span>
+                <div style={{ display: 'flex', alignItems: 'center', paddingRight: '0.4rem' }}>
+                  <ProgressCircle score={sub.score_pct} isPassed={sub.is_passed} />
                 </div>
               </div>
             ))}
