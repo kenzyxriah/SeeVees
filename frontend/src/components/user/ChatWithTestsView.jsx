@@ -33,7 +33,11 @@ export default function ChatWithTestsView() {
     const el = chatTextareaRef.current;
     if (!el) return;
     el.style.height = 'auto';
-    el.style.height = `${el.scrollHeight}px`;
+    if (input) {
+      el.style.height = `${el.scrollHeight + 2}px`;
+    } else {
+      el.style.height = '50px';
+    }
   }, [input]);
 
   useEffect(() => {
@@ -230,6 +234,7 @@ export default function ChatWithTestsView() {
           overflow: 'hidden',
           scrollbarWidth: 'none',
           msOverflowStyle: 'none',
+          minHeight: '50px',
         }}
       />
       <button
