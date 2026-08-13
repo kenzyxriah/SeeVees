@@ -206,12 +206,6 @@ export default function AnalyticsDashboard({ data }) {
           accent={INDIGO}
           icon={<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>}
         />
-        <KpiCard
-          label="Assigned"
-          value={summary.assigned_count}
-          accent={DANGER}
-          icon={<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M16 3h5v5"/><path d="M8 3H3v5"/><path d="M21 8v8h-2v-6H5v6H3V8z"/><path d="M3 16v5h5"/><path d="M16 21h5v-5"/></svg>}
-        />
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '1rem' }}>
@@ -298,7 +292,7 @@ export default function AnalyticsDashboard({ data }) {
         </div>
 
         <div className="flat-card" style={{ margin: 0 }}>
-          <h3 style={{ margin: '0 0 1rem' }}>Pass / Fail</h3>
+          <h3 style={{ margin: '0 0 1rem' }}>Assigned Metrics</h3>
           {summary.total_submissions > 0 ? (
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
               <div style={{ width: '180px', height: '180px', position: 'relative', flexShrink: 0 }}>
