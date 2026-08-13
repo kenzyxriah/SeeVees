@@ -1,17 +1,28 @@
 import api from './api';
+import { getErrorMessage } from './errors';
 
 export async function downloadFile(url, payload, fileType) {
   const response = await api.post(url, payload, {
     responseType: 'blob'
   });
 
+  let filename = '';
   const contentDisposition = response.headers['content-disposition'];
-  let filename = `document.${fileType}`;
   if (contentDisposition) {
-    const filenameMatch = contentDisposition.match(/filename="?([^";]+)"?/);
-    if (filenameMatch && filenameMatch[1]) {
-      filename = filenameMatch[1];
+    const starMatch = contentDisposition.match(/filename\*=utf-8''([^;]+)/i);
+    if (starMatch && starMatch[1]) {
+      filename = decodeURIComponent(starMatch[1].trim());
+    } else {
+      const filenameMatch = contentDisposition.match(/filename="?([^";]+)"?/i);
+      if (filenameMatch && filenameMatch[1]) {
+        filename = filenameMatch[1].replace(/^"|"$/g, '').trim();
+      }
     }
+    filename = filename.replace(/_[a-f0-9]{8}\./i, '.');
+  }
+
+  if (!filename) {
+    filename = `document.${fileType}`;
   }
 
   const blob = new Blob([response.data], { type: response.headers['content-type'] });
@@ -30,14 +41,10 @@ export async function parseBlobError(err) {
     try {
       const text = await err.response.data.text();
       const parsed = JSON.parse(text);
-      if (parsed) {
-        return parsed.message || parsed.detail || "An error occurred during file conversion.";
-      }
-    } catch (parseErr) {
+      const msg = getErrorMessage({ response: { data: parsed } });
+      if (msg) return msg;
+    } catch {
     }
   }
-  if (err.response && err.response.data && err.response.data.message) {
-    return err.response.data.message;
-  }
-  return err.message || "An error occurred during file conversion.";
+  return getErrorMessage(err) || err.message || "An error occurred during file conversion.";
 }

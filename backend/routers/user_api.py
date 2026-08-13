@@ -472,11 +472,13 @@ async def download_file(
         }
 
         background_tasks.add_task(unlink_temp_file, output_path)
+        file_name = os.path.basename(output_path)
+        logger.info(f"Successfully generated file: {file_name}")
 
         return FileResponse(
             output_path,
             media_type=media_map[file_format],
-            filename=os.path.basename(output_path),
+            filename=file_name,
         )
     except Exception as e:
         logger.exception("An unexpected error occurred while converting file")
