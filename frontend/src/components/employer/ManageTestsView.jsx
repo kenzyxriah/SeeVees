@@ -655,7 +655,7 @@ export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreT
         ) : (
           <div 
             onScroll={handleTestsScroll}
-            style={{ maxHeight: '350px', overflowY: 'auto', overflowX: 'auto', border: '1px solid var(--glass-border)', borderRadius: '8px' }}
+            style={{ maxHeight: '700px', overflowY: 'auto', overflowX: 'auto', border: '1px solid var(--glass-border)', borderRadius: '8px' }}
           >
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>

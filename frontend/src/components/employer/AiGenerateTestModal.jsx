@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import api from '../../utils/api';
 import { getErrorMessage } from '../../utils/errors';
 
-const TYPE_LABELS = { MCQ: 'Multiple Choice', CODING: 'Coding', ESSAY: 'Essay' };
+const TYPE_LABELS = { MCQ: 'MCQ', CODING: 'Coding', ESSAY: 'Essay' };
 
 export default function AiGenerateTestModal({
   isOpen,
@@ -19,6 +19,7 @@ export default function AiGenerateTestModal({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [draft, setDraft] = useState(null);
+  const [types, setTypes] = useState(['all']);
 
   const [title, setTitle] = useState('');
   const [questions, setQuestions] = useState([]);
@@ -30,6 +31,7 @@ export default function AiGenerateTestModal({
     setDifficulty('medium');
     setNumQuestions(7);
     setPassScore(currentPassScore === '' || currentPassScore === null ? 10 : parseInt(currentPassScore, 10));
+    setTypes(['all']);
     setLoading(false);
     setError('');
     setDraft(null);
@@ -49,6 +51,22 @@ export default function AiGenerateTestModal({
 
   if (!isOpen) return null;
 
+  const handleTypeChange = (type) => {
+    if (type === 'all') {
+      setTypes(['all']);
+    } else {
+      setTypes((prev) => {
+        const filtered = prev.filter((t) => t !== 'all');
+        if (filtered.includes(type)) {
+          const next = filtered.filter((t) => t !== type);
+          return next.length === 0 ? ['all'] : next;
+        } else {
+          return [...filtered, type];
+        }
+      });
+    }
+  };
+
   const generate = async () => {
     setError('');
     if (!task.trim()) {
@@ -64,6 +82,7 @@ export default function AiGenerateTestModal({
         num_questions: parseInt(numQuestions, 10) || 7,
         duration_minutes: parseInt(currentDuration, 10) || 30,
         pass_score: passScore === '' || passScore === null ? 10 : parseInt(passScore, 10),
+        types: types,
       });
       if (res.data.succeeded) {
         setDraft(res.data.entity);
@@ -147,6 +166,47 @@ export default function AiGenerateTestModal({
                 onChange={(e) => setTask(e.target.value)}
                 style={{ width: '100%', resize: 'vertical' }}
               />
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', marginTop: '0.5rem' }}>
+              <label style={{ fontSize: '0.85rem', fontWeight: 600 }}>Question Types</label>
+              <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.85rem', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={types.includes('all')}
+                    onChange={() => handleTypeChange('all')}
+                    style={{ cursor: 'pointer' }}
+                  />
+                  All
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.85rem', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={types.includes('MCQ')}
+                    onChange={() => handleTypeChange('MCQ')}
+                    style={{ cursor: 'pointer' }}
+                  />
+                  MCQ
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.85rem', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={types.includes('CODING')}
+                    onChange={() => handleTypeChange('CODING')}
+                    style={{ cursor: 'pointer' }}
+                  />
+                  Coding
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.85rem', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={types.includes('ESSAY')}
+                    onChange={() => handleTypeChange('ESSAY')}
+                    style={{ cursor: 'pointer' }}
+                  />
+                  Essay
+                </label>
+              </div>
             </div>
             <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
               <div style={{ flex: '1', minWidth: '130px' }}>
