@@ -10,7 +10,7 @@ from common.logger import logger
 from common.crypto import Crypto
 from models.user import User
 from core.config import BASE_URL
-from core.auth import fetch_token, generate_refresh_token, store_refresh_token
+from core.auth import fetch_token, generate_refresh_token
 
 
 def generate_temp_password(length: int = 10) -> str:
@@ -119,14 +119,9 @@ async def process_password_reset(db: AsyncSession, token: str) -> dict[str, str]
     await shared.redis_client.delete(redis_key)
     logger.info(f"Redis reset token {token} successfully nullified")
 
-    access_token = await fetch_token(user_id=str(user.id), role=user.role, email=user.email)
-    refresh_token = generate_refresh_token()
-    await store_refresh_token(
-        refresh_token=refresh_token,
-        user_id=str(user.id),
-        role=user.role,
-        email=user.email
-    )
+    token_kwargs = {"user_id": str(user.id), "role": user.role, "email": user.email}
+    access_token = await fetch_token(**token_kwargs)
+    refresh_token = generate_refresh_token(**token_kwargs, token_version=user.token_version)
     logger.info(f"User {email} auto-logged in post-reset")
 
     return {

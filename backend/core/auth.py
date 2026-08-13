@@ -44,7 +44,7 @@ async def fetch_token(
 
     now = datetime.now(timezone.utc)
     expire = now + timedelta(minutes=60)
-    payload = {"user_id": user_id, "role": role, "exp": expire, "iat": now, "email": email}
+    payload = {"user_id": user_id, "role": role, "exp": expire, "iat": now, "email": email, "type": "access"}
     token = jwt.encode(payload, SECRET_KEY, algorithm="HS256")
 
     await shared.redis_client.set(key, token, ex=3600)
@@ -56,7 +56,7 @@ async def get_dev_token(user_id: str = "dev_user_1", role: Role = "ADMIN", email
     return await fetch_token(user_id=user_id, role=role, email=email)
 
 
-def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(security)) -> User:
+async def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(security)) -> User:
     """
     FastAPI dependency that decodes the HTTP Bearer token and returns the current user context.
 
@@ -78,6 +78,9 @@ def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(securit
             algorithms=["HS256"]
         )
 
+        if payload.get("type") != "access":
+            raise HTTPException(status_code=401, detail="Invalid token: incorrect token type")
+            
         user_id: str = payload.get("user_id")
         if not user_id or not isinstance(user_id, str):
             raise HTTPException(status_code=401, detail="Invalid token: missing user_id")
@@ -89,6 +92,10 @@ def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(securit
         email: str = payload.get("email")
         if not email or not isinstance(email, str):
             raise HTTPException(status_code=401, detail="Invalid token: missing or invalid email")
+
+        is_blacklisted = await shared.redis_client.get(f"blacklist_user:{user_id}")
+        if is_blacklisted:
+            raise HTTPException(status_code=401, detail="Invalid token: Logged out")
 
         return User(
             user_id=user_id,
@@ -112,7 +119,7 @@ def require_role(allowed_roles: list[Role]):
     Returns:
         Callable: Dependency function verifying current user role against allowed roles.
     """
-    def dependency(current_user: User = Depends(get_current_user)):
+    async def dependency(current_user: User = Depends(get_current_user)):
         if current_user.role not in allowed_roles:
             raise HTTPException(status_code=403, detail="Forbidden: Insufficient role permissions")
         return current_user
@@ -120,79 +127,57 @@ def require_role(allowed_roles: list[Role]):
     return dependency
 
 
-def generate_refresh_token() -> str:
+def generate_refresh_token(user_id: str, role: Role, email: str, token_version: int) -> str:
     """
-    Generate a secure random hex string for use as a refresh token.
-    """
-    return secrets.token_hex(32)
-
-
-async def store_refresh_token(
-    refresh_token: str,
-    user_id: str,
-    role: Role,
-    email: str,
-    ttl: int = 7 * 24 * 3600
-) -> None:
-    """
-    Store the refresh token and associated user payload in Redis.
+    Generate a signed JWT for use as a refresh token (no expiration, continuous login).
 
     Args:
-        refresh_token (str): The refresh token to store.
         user_id (str): The user ID associated with the refresh token.
         role (Role): The role associated with the refresh token.
         email (str): The email associated with the refresh token.
-        ttl (int): The time-to-live for the refresh token in seconds.
+        token_version (int): The session/token version tracking active sessions.
+
+    Returns:
+        str: Encoded JWT refresh token.
     """
-    key = f"refresh:{refresh_token}"
+    now = datetime.now(timezone.utc)
     payload = {
         "user_id": user_id,
         "role": role,
-        "email": email
+        "email": email,
+        "token_version": token_version,
+        "iat": now,
+        "type": "refresh"
     }
-    if shared.redis_client:
-        await shared.redis_client.set(key, json.dumps(payload), ex=ttl)
-    else:
-        logger.warning("Redis client not initialized, could not store refresh token.")
+    return jwt.encode(payload, SECRET_KEY, algorithm="HS256")
+
 
 
 async def get_refresh_token_payload(refresh_token: str) -> Optional[dict]:
     """
-    Retrieve user payload associated with the refresh token from Redis.
+    Retrieve user payload associated with the refresh token by decoding the signed JWT.
+
     Args:
         refresh_token (str): The refresh token to retrieve.
 
     Returns:
         Optional[dict]: The user payload associated with the refresh token.
     """
-    key = f"refresh:{refresh_token}"
-    if not shared.redis_client:
-        logger.warning("Redis client not initialized, could not retrieve refresh token.")
-        return None
-    data = await shared.redis_client.get(key)
-    if not data:
-        return None
     try:
-        return json.loads(data)
-    except Exception as e:
-        logger.error(f"Failed to parse refresh token payload: {e}")
+        payload = jwt.decode(refresh_token, SECRET_KEY, algorithms=["HS256"])
+        if payload.get("type") != "refresh":
+            return None
+        return payload
+    except Exception:
         return None
-
-
-async def delete_refresh_token(refresh_token: str) -> None:
-    """
-    Remove the refresh token from Redis.
-    """
-    key = f"refresh:{refresh_token}"
-    await shared.redis_client.delete(key)
 
 
 async def delete_access_token(user_id: str) -> None:
     """
-    Remove the cached access token from Redis.
+    Add the user to the access token blacklist in Redis for 1 hour.
     """
-    key = f"token:{user_id}"
-    await shared.redis_client.delete(key)
+    key = f"blacklist_user:{user_id}"
+    await shared.redis_client.set(key, "1", ex=3600)
 
 
 

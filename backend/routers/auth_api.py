@@ -12,7 +12,7 @@ from common.logger import logger
 from core.database import get_db
 from core.limiter import limiter
 from models.user import RoleEnum, User as DbUser
-from services.auth_service import register_user, authenticate_user
+from services.auth_service import register_user, authenticate_user, logout_user
 from services.password_reset_service import request_password_reset, process_password_reset
 from services.email_service import send_password_reset_email
 from core.auth import *
@@ -26,7 +26,7 @@ COOKIE_SETTINGS = {
     "samesite": "lax",
     "path": COOKIE_PATH,
 }
-MAX_AGE = 7 * 24 * 3600
+MAX_AGE = 365 * 10 * 24 * 3600
 
 
 router = APIRouter(prefix=COOKIE_PATH, tags=["Authentication"])
@@ -78,15 +78,11 @@ async def register(request: Request, payload: RegisterRequest, db: AsyncSession 
         refresh_token = token_data["refresh_token"]
         
         entity = {"access_token": access_token, "token_type": "bearer"}
-        response = generate_response(
-            succeeded=True,
-            entity=entity,
-            message="User registered and logged in successfully"
-        )
+        response = generate_response(entity=entity, message="User registered and logged in successfully")
         
         response.set_cookie(
             value=refresh_token,
-            max_age=7 * 24 * 3600,
+            max_age=MAX_AGE,
             **COOKIE_SETTINGS
         )
         return response
@@ -128,11 +124,7 @@ async def login(request: Request, payload: LoginRequest, db: AsyncSession = Depe
         await shared.redis_client.delete(redis_key_lock)
 
         entity = {"access_token": access_token, "token_type": "bearer"}
-        response = generate_response(
-            succeeded=True,
-            entity=entity,
-            message="User authenticated successfully"
-        )
+        response = generate_response(entity=entity, message="User authenticated successfully")
         
         response.set_cookie(
             value=refresh_token,
@@ -160,88 +152,78 @@ async def refresh(refresh_token: Optional[str] = Cookie(None), db: AsyncSession 
     """
     Refresh the access token using the refresh token from HttpOnly cookie.
     """
-    if not refresh_token:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Refresh token missing"
+    try:
+        if not refresh_token:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Refresh token missing"
+            )
+
+        payload = await get_refresh_token_payload(refresh_token)
+        if not payload:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token type: use refresh")
+
+        user_id = payload["user_id"]
+        role = payload["role"]
+        email = payload["email"]
+
+        stmt = select(DbUser).where(DbUser.id == user_id)
+        result = await db.execute(stmt)
+        user = result.scalar_one_or_none()
+        if not user:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="User account no longer exists."
+            )
+        # occurs when user has explicitly logged out ::dont remove
+        if payload.get("token_version") != user.token_version:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid or expired refresh token"
+            )
+
+        new_refresh_token = generate_refresh_token(user_id=user_id, role=role, email=email, token_version=user.token_version)
+
+        new_access_token = await fetch_token(user_id=user_id, role=role, email=email)
+
+        entity = {"access_token": new_access_token, "token_type": "bearer"}
+        response = generate_response(
+            succeeded=True,
+            entity=entity,
+            message="Token refreshed successfully"
         )
 
-    payload = await get_refresh_token_payload(refresh_token)
-    if not payload:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired refresh token"
+        response.set_cookie(
+            value=new_refresh_token,
+            max_age=MAX_AGE,
+            **COOKIE_SETTINGS
         )
 
-    user_id = payload["user_id"]
-    role = payload["role"]
-    email = payload["email"]
-
-    stmt = select(DbUser).where(DbUser.id == user_id)
-    result = await db.execute(stmt)
-    user = result.scalar_one_or_none()
-    if not user:
-        await delete_refresh_token(refresh_token)
-        exc = HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="User account no longer exists."
-        )
-        response = generate_route_error_response(route_label="Error refreshing token", exc=exc,
-            fallback_message="User account no longer exists."
+        return response
+    except Exception as e:
+        logger.exception("Error refreshing token")
+        response = generate_route_error_response(route_label="Error refreshing token",exc=e,
+            fallback_message="Could not refresh token", 
+            allowed_details=["Refresh token missing", "Invalid or expired refresh token", 
+            "User account no longer exists."]
         )
         response.delete_cookie(**COOKIE_SETTINGS)
         return response
 
-    new_refresh_token = generate_refresh_token()
-    await store_refresh_token(
-        refresh_token=new_refresh_token,
-        user_id=user_id,
-        role=role,
-        email=email
-    )
-    await delete_refresh_token(refresh_token)
-
-    new_access_token = await fetch_token(user_id=user_id, role=role, email=email)
-
-    entity = {"access_token": new_access_token, "token_type": "bearer"}
-    response = generate_response(
-        succeeded=True,
-        entity=entity,
-        message="Token refreshed successfully"
-    )
-
-    response.set_cookie(
-        value=new_refresh_token,
-        max_age=MAX_AGE,
-        **COOKIE_SETTINGS
-    )
-
-    return response
-
 
 @router.post("/logout")
-async def logout(refresh_token: Optional[str] = Cookie(None)):
+async def logout(refresh_token: Optional[str] = Cookie(None), db: AsyncSession = Depends(get_db)):
     """
     Logout user by deleting refresh token from Redis and clearing the cookie.
     """
+    await logout_user(db, refresh_token)
+
     response = generate_response(
         succeeded=True,
         entity={},
         message="Logged out successfully"
     )
-
-    if refresh_token:
-        payload = await get_refresh_token_payload(refresh_token)
-        if payload:
-            user_id = payload.get("user_id")
-            if user_id:
-                await delete_access_token(user_id)
-
-        await delete_refresh_token(refresh_token)
-
-    response.delete_cookie(
-        **COOKIE_SETTINGS
-    )
+    response.delete_cookie(**COOKIE_SETTINGS)
     return response
 
 

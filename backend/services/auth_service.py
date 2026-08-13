@@ -1,3 +1,4 @@
+from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from fastapi import HTTPException
@@ -5,7 +6,12 @@ from fastapi import HTTPException
 from common.logger import logger
 from common.crypto import Crypto
 from models.user import User, RoleEnum
-from core.auth import fetch_token, generate_refresh_token, store_refresh_token
+from core.auth import (
+    fetch_token, 
+    generate_refresh_token, 
+    get_refresh_token_payload, 
+    delete_access_token
+)
 
 
 async def register_user(
@@ -52,9 +58,9 @@ async def register_user(
     db.add(user)
     await db.flush()
     await db.refresh(user)
-    token = await fetch_token(user_id=str(user.id), role=user.role, email=user.email)
-    refresh_token = generate_refresh_token()
-    await store_refresh_token(refresh_token=refresh_token, user_id=str(user.id), role=user.role, email=user.email)
+    token_kwargs = {"user_id": str(user.id), "role": user.role, "email": user.email}
+    token = await fetch_token(**token_kwargs)
+    refresh_token = generate_refresh_token(**token_kwargs, token_version=user.token_version)
     logger.info(f"User registered successfully and logged in: {user.email} with role {user.role}")
 
     return {"access_token": token, "refresh_token": refresh_token, "token_type": "bearer"}
@@ -89,9 +95,34 @@ async def authenticate_user(
         logger.error(f"Failed login attempt for email: {email}")
         raise HTTPException(status_code=401,detail="Invalid email or password")
 
-    token = await fetch_token(user_id=str(user.id), role=user.role, email=user.email)
-    refresh_token = generate_refresh_token()
-    await store_refresh_token(refresh_token=refresh_token, user_id=str(user.id), role=user.role, email=user.email)
+    token_kwargs = {"user_id": str(user.id), "role": user.role, "email": user.email}
+    token = await fetch_token(**token_kwargs)
+    refresh_token = generate_refresh_token(**token_kwargs, token_version=user.token_version)
     logger.info(f"User authenticated successfully: {user.email}")
 
     return {"access_token": token, "refresh_token": refresh_token, "token_type": "bearer"}
+
+
+async def logout_user(db: AsyncSession, refresh_token: Optional[str]) -> None:
+    """
+    Invalidate user session on logout by deleting active access token from Redis and incrementing token_version.
+    """
+    if not refresh_token:
+        return
+
+    payload = await get_refresh_token_payload(refresh_token)
+    if not payload:
+        return
+
+    user_id = payload.get("user_id")
+    if not user_id:
+        return
+
+    await delete_access_token(user_id)
+    stmt = select(User).where(User.id == user_id)
+    result = await db.execute(stmt)
+    user = result.scalar_one_or_none()
+    if user:
+        user.token_version += 1
+        db.add(user)
+        await db.commit()
