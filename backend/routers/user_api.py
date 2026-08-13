@@ -3,7 +3,7 @@ import os
 from fastapi import APIRouter, Depends, BackgroundTasks
 from fastapi.responses import StreamingResponse, FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict
 from typing import Optional, Literal
 
 from common.api_response import generate_response, generate_error_response, generate_route_error_response
@@ -39,8 +39,7 @@ class UpdateProfileRequest(BaseModel):
     overview: Optional[str] = Field(None, max_length=2000)
     skills: Optional[list[str]] = Field(None, max_length=100)
 
-    class Config:
-        extra = "forbid"
+    model_config = ConfigDict(extra="forbid")
 
 class CreateDraftTestRequest(BaseModel):
     title: str = Field(..., min_length=3, max_length=255)
@@ -48,43 +47,37 @@ class CreateDraftTestRequest(BaseModel):
     duration_minutes: int = Field(30, ge=1, le=300)
     pass_score: Optional[int] = Field(None, ge=0)
 
-    class Config:
-        extra = "forbid"
+    model_config = ConfigDict(extra="forbid")
 
 class ChatRequest(BaseModel):
     session_token: str = Field(..., min_length=1)
     user_prompt: str = Field(..., min_length=1)
 
-    class Config:
-        extra = "forbid"
+    model_config = ConfigDict(extra="forbid")
 
 class SubmitTestRequest(BaseModel):
     test_id: int = Field(..., ge=1)
     answers: dict[str, str] = Field(..., min_length=1)
 
-    class Config:
-        extra = "forbid"
+    model_config = ConfigDict(extra="forbid")
 
 class SaveDraftRequest(BaseModel):
     test_id: int = Field(..., ge=1)
     answers: dict[str, str] = Field(..., min_length=1)
 
-    class Config:
-        extra = "forbid"
+    model_config = ConfigDict(extra="forbid")
 
 class RetakeTestRequest(BaseModel):
     submission_id: uuid.UUID = Field(...)
 
-    class Config:
-        extra = "forbid"
+    model_config = ConfigDict(extra="forbid")
 
 
 class DownloadFileRequest(BaseModel):
     content: str = Field(..., min_length=1)
     type: Literal["docx", "pdf"] = Field(...)
 
-    class Config:
-        extra = "forbid"
+    model_config = ConfigDict(extra="forbid")
 
 
 

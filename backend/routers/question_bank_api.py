@@ -2,7 +2,7 @@ import uuid
 from typing import Literal, Optional
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict
 
 from common.api_response import generate_response, generate_route_error_response
 from common.logger import logger
@@ -33,14 +33,12 @@ class TemplatePayload(BaseModel):
     options: dict | None = None
     test_cases: dict | None = None
 
-    class Config:
-        extra = "forbid"
+    model_config = ConfigDict(extra="forbid")
 
 class RenameCategoryPayload(BaseModel):
     new_category: str = Field(..., min_length=1, max_length=100)
 
-    class Config:
-        extra = "forbid"
+    model_config = ConfigDict(extra="forbid")
 
 
 router = APIRouter(prefix="/api/v1/employer", tags=["Employer Question Bank"])

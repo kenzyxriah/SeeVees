@@ -1,7 +1,7 @@
 import uuid
 from fastapi import APIRouter, Depends, Query, status, BackgroundTasks, HTTPException, Response, UploadFile, File
 from sqlalchemy.ext.asyncio import AsyncSession
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, ConfigDict
 from typing import Literal, Optional
 from datetime import datetime
 
@@ -37,8 +37,7 @@ class QuestionPayload(BaseModel):
     options: dict | None = None
     test_cases: dict | None = None
 
-    class Config:
-        extra = "forbid"
+    model_config = ConfigDict(extra="forbid")
 
 
 class CreateTestRequest(BaseModel):
@@ -47,8 +46,7 @@ class CreateTestRequest(BaseModel):
     pass_score: int | None = Field(None, ge=0)
     questions: list[QuestionPayload] = Field(..., min_length=1)
 
-    class Config:
-        extra = "forbid"
+    model_config = ConfigDict(extra="forbid")
 
 
 class GenerateTestDraftRequest(BaseModel):
@@ -63,25 +61,27 @@ class GenerateTestDraftRequest(BaseModel):
     @field_validator("types")
     @classmethod
     def validate_types(cls, v: list[str]) -> list[str]:
-        valid_types = ["MCQ", "CODING", "ESSAY"]
+        valid_types = {"MCQ", "CODING", "ESSAY"}
         if "all" in v:
             if len(v) > 1:
                 raise ValueError("'all' cannot be combined with other question types")
-            return valid_types
-        for t in v:
-            if t not in valid_types:
-                raise ValueError(f"Invalid question type: '{t}'. Must be one of: MCQ, CODING, ESSAY, all")
+            return list(valid_types)
+        invalid_items = set(v) - valid_types
+        if invalid_items:
+            raise ValueError(
+                f"Invalid question types: {invalid_items}. Must be subset of"
+                f" {valid_types} or ['all']"
+            )
+
         return v
 
-    class Config:
-        extra = "forbid"
+    model_config = ConfigDict(extra="forbid")
 
 
 class UpdateQuestionsRequest(BaseModel):
     questions: list[QuestionPayload] = Field(..., min_length=1)
 
-    class Config:
-        extra = "forbid"
+    model_config = ConfigDict(extra="forbid")
 
 class AssignTestRequest(BaseModel):
     test_id: int
@@ -96,16 +96,14 @@ class AssignTestRequest(BaseModel):
             raise ValueError("Invalid candidate email address")
         return email_clean
 
-    class Config:
-        extra = "forbid"
+    model_config = ConfigDict(extra="forbid")
 
 class UpdateTestMetadataRequest(BaseModel):
     title: str = Field(..., min_length=4, max_length=255)
     duration_minutes: int | None = Field(None, ge=1, le=300)
     pass_score: int | None = Field(None, ge=0)
 
-    class Config:
-        extra = "forbid"
+    model_config = ConfigDict(extra="forbid")
 
 class ShareWithEmployerRequest(BaseModel):
     test_id: int
@@ -119,14 +117,12 @@ class ShareWithEmployerRequest(BaseModel):
             raise ValueError("Invalid recipient email address")
         return email_clean
 
-    class Config:
-        extra = "forbid"
+    model_config = ConfigDict(extra="forbid")
         
 class UpdateSubmissionScoresRequest(BaseModel):
     scores: dict[str, int] = Field(..., min_length=1)
 
-    class Config:
-        extra = "forbid"
+    model_config = ConfigDict(extra="forbid")
         
 router = APIRouter(prefix="/api/v1/employer", tags=["Employer"])
 

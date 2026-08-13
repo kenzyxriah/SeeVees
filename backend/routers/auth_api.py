@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, status, HTTPException, Request, Cookie, 
 from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict
 from typing import Optional
 import urllib.parse
 
@@ -39,23 +39,20 @@ class RegisterRequest(BaseModel):
     last_name: str
     role: RoleEnum
 
-    class Config:
-        extra = "forbid"
+    model_config = ConfigDict(extra="forbid")
 
 
 class LoginRequest(BaseModel):
     email: str
     password: str
 
-    class Config:
-        extra = "forbid"
+    model_config = ConfigDict(extra="forbid")
 
 
 class ForgotPasswordRequest(BaseModel):
     email: str
 
-    class Config:
-        extra = "forbid"
+    model_config = ConfigDict(extra="forbid")
 
 
 

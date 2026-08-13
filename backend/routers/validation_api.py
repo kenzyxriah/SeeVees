@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict
 
 from common.api_response import generate_response, generate_route_error_response
 from common.logger import logger
@@ -17,16 +17,14 @@ class PythonLintRequest(BaseModel):
     token: str = Field(..., min_length=1)
     session_token: Optional[str]
 
-    class Config:
-        extra = "forbid"
+    model_config = ConfigDict(extra="forbid")
 
 class RunCodeRequest(BaseModel):
     code: str = Field(..., min_length=0, max_length=20000)
     token: str = Field(..., min_length=1)
     session_token: Optional[str]
 
-    class Config:
-        extra = "forbid"
+    model_config = ConfigDict(extra="forbid")
 
 
 @router.post("/python-lint")

@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from typing import Optional
 from fastapi import APIRouter, Depends, BackgroundTasks, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict
 
 from common.api_response import generate_response, generate_error_response, generate_route_error_response
 from common.logger import logger
@@ -28,23 +28,20 @@ class SubmitAnswersRequest(BaseModel):
     token: str = Field(..., min_length=1)
     answers: dict[str, str] = Field(..., min_length=1)
 
-    class Config:
-        extra = "forbid"
+    model_config = ConfigDict(extra="forbid")
 
 
 class SaveDraftRequest(BaseModel):
     token: str = Field(..., min_length=1)
     answers: dict[str, str] = Field(..., min_length=1)
 
-    class Config:
-        extra = "forbid"
+    model_config = ConfigDict(extra="forbid")
 
 
 class AssessmentRequest(BaseModel):
     token: str = Field(..., min_length=1)
 
-    class Config:
-        extra = "forbid"
+    model_config = ConfigDict(extra="forbid")
 
 class ClaimShareLinkRequest(BaseModel):
     test_id: int
@@ -54,8 +51,7 @@ class ClaimShareLinkRequest(BaseModel):
     signature: str
     pwd_hash: Optional[str] = None
 
-    class Config:
-        extra = "forbid"
+    model_config = ConfigDict(extra="forbid")
 
 
 @router.post("/instructions")
