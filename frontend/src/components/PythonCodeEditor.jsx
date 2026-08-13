@@ -35,7 +35,7 @@ const createPythonLinter = (token, sessionToken) =>
 
 const baseExtensions = [python(), indentUnit.of('    '), lintGutter()];
 
-export default function PythonCodeEditor({ value, onChange, readOnly = false, minHeight = '140px', token, sessionToken }) {
+export default function PythonCodeEditor({ value, onChange, readOnly = false, minHeight = '140px', token, sessionToken, onFocus, onBlur }) {
   const extensions = useMemo(
     () => [
       ...baseExtensions,
@@ -62,6 +62,8 @@ export default function PythonCodeEditor({ value, onChange, readOnly = false, mi
         indentWithTab
         minHeight={minHeight}
         style={{ fontSize: '0.9rem' }}
+        onFocus={onFocus}
+        onBlur={onBlur}
       />
     </div>
   );

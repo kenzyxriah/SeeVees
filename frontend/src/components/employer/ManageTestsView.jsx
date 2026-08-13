@@ -373,6 +373,9 @@ export default function ManageTestsView({ tests, reload, loadMoreTests, hasMoreT
         if (res.data.succeeded) {
           setAssignedLink(`${window.location.origin}/?token=${res.data.entity.token}`);
           setCandidateEmail('');
+          setTimeout(() => {
+            setAssignedLink('');
+          }, 3000);
           await fetchSubmissions(selectedTest.id, submissionsSortBy, submissionsSortOrder, submissionsFilter);
         } else {
           setFileError(res.data.message);

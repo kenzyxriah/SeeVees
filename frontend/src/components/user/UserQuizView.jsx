@@ -19,7 +19,36 @@ export default function UserQuizView({ test, onExit, sessionToken }) {
   const [showConfirmSubmit, setShowConfirmSubmit] = useState(false);
   const [runningCode, setRunningCode] = useState(false);
   const [runOutcomes, setRunOutcomes] = useState({});
+  const [codingFocused, setCodingFocused] = useState(false);
+  const [essayFocused, setEssayFocused] = useState(false);
   const timerRef = useRef(null);
+  const answersRef = useRef(answers);
+
+  useEffect(() => {
+    answersRef.current = answers;
+  }, [answers]);
+
+  useEffect(() => {
+    if (step !== 'active-quiz' || !codingFocused) return undefined;
+    const currentQ = quizDetails?.questions[currentQuestionIdx];
+    if (currentQ?.type !== 'CODING') return undefined;
+    const interval = setInterval(() => {
+      saveDraft(answersRef.current);
+    }, 3000);
+    return () => clearInterval(interval);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, codingFocused, currentQuestionIdx, quizDetails]);
+
+  useEffect(() => {
+    if (step !== 'active-quiz' || !essayFocused) return undefined;
+    const currentQ = quizDetails?.questions[currentQuestionIdx];
+    if (currentQ?.type !== 'ESSAY') return undefined;
+    const interval = setInterval(() => {
+      saveDraft(answersRef.current);
+    }, 10000);
+    return () => clearInterval(interval);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, essayFocused, currentQuestionIdx, quizDetails]);
 
   const testId = test?.id;
 
@@ -155,16 +184,11 @@ export default function UserQuizView({ test, onExit, sessionToken }) {
   };
 
   const handleQuestionChange = (direction) => {
-    setLoadingStep(true);
-    saveDraft(answers);
-    setTimeout(() => {
-      if (direction === 'next') {
-        setCurrentQuestionIdx((prev) => prev + 1);
-      } else {
-        setCurrentQuestionIdx((prev) => prev - 1);
-      }
-      setLoadingStep(false);
-    }, 400);
+    if (direction === 'next') {
+      setCurrentQuestionIdx((prev) => prev + 1);
+    } else {
+      setCurrentQuestionIdx((prev) => prev - 1);
+    }
   };
 
   const submitQuiz = async (auto = false) => {
@@ -318,6 +342,8 @@ export default function UserQuizView({ test, onExit, sessionToken }) {
                 <textarea
                   value={answers[currentQuestion.id] || ''}
                   onChange={(e) => handleChangeEssay(currentQuestion.id, e.target.value)}
+                  onFocus={() => setEssayFocused(true)}
+                  onBlur={() => setEssayFocused(false)}
                   maxLength={500}
                   placeholder="Write your essay answer here..."
                   style={{
@@ -348,6 +374,8 @@ export default function UserQuizView({ test, onExit, sessionToken }) {
                 minHeight="240px"
                 token={sessionToken}
                 sessionToken={sessionToken}
+                onFocus={() => setCodingFocused(true)}
+                onBlur={() => setCodingFocused(false)}
               />
 
               <button
