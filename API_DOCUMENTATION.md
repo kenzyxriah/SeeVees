@@ -211,6 +211,22 @@ Starts a retake of a test the user created themselves, from a past submission (o
   { "submission_id": "uuid-here" }
   ```
 
+### 12. Convert & Download Report
+Converts markdown content into a styled DOCX or PDF report and returns it as a file download. Requires the `EMPLOYER` or `USER` role.
+
+- **Method/Path**: `POST /api/v1/users/download`
+- **Request Body**:
+  ```json
+  {
+    "content": "# My Report\n\nSome **markdown** content here.",
+    "type": "pdf"
+  }
+  ```
+- **Request Body Fields**:
+  - `content` (string, required): Markdown text to render into the document.
+  - `type` (string, required): Output format — either `"pdf"` or `"docx"`.
+- **Response**: Binary file download (`application/pdf` for PDF, `application/vnd.openxmlformats-officedocument.wordprocessingml.document` for DOCX). The temporary file is cleaned up in a background task after streaming.
+
 ---
 
 ## 🏢 Employer Endpoints (`/api/v1/employer`)
@@ -348,25 +364,42 @@ Creates signed cryptographic parameters for stateless candidate self-registratio
   }
   ```
 
-### 10. List Employer Tests
+### 10. Share Test with Employer
+Shares an entire test (metadata and all questions) with another registered employer. A new independent test instance is created, owned by the recipient, and appears in their "My Tests" list.
+
+- **Method/Path**: `POST /api/v1/employer/tests/share-with-employer`
+- **Request Body**:
+  ```json
+  {
+    "test_id": 1,
+    "recipient_email": "another-employer@example.com"
+  }
+  ```
+- **Errors**:
+  - `404` "Test not found or you do not have permission to access it."
+  - `404` "Recipient employer not found with this email."
+  - `400` "Recipient must be a registered employer account."
+  - `400` "You cannot share a test with yourself."
+
+### 11. List Employer Tests
 Paginated list of the employer's active tests.
 
 - **Method/Path**: `GET /api/v1/employer/tests?start=0&limit=30`
 
-### 11. Get Single Test
+### 12. Get Single Test
 Full test details including structured questions (with answers and test cases).
 
 - **Method/Path**: `GET /api/v1/employer/tests/{test_id}`
 
-### 12. Get Test Submissions
+### 13. Get Test Submissions
 Paginated submission records for a test, with sorting and pass/fail filtering.
 
 - **Method/Path**: `GET /api/v1/employer/tests/{test_id}/submissions?start=0&limit=10&sort_by=time&sort_order=desc&is_passed=`
 
-### 13. Get Single Submission
+### 14. Get Single Submission
 - **Method/Path**: `GET /api/v1/employer/submissions/{submission_id}`
 
-### 14. Override Submission Scores
+### 15. Override Submission Scores
 Batch-overrides awarded points for individual questions on a submission.
 
 - **Method/Path**: `PATCH /api/v1/employer/submissions/{submission_id}/scores`
@@ -375,7 +408,7 @@ Batch-overrides awarded points for individual questions on a submission.
   { "scores": { "q_id_1": 5, "q_id_2": 0 } }
   ```
 
-### 15. Export Submissions to CSV
+### 16. Export Submissions to CSV
 - **Method/Path**: `GET /api/v1/employer/tests/{test_id}/submissions/export`
 - **Response**: `text/csv` download.
 

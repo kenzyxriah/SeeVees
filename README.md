@@ -58,6 +58,8 @@ Employers build and distribute assessments via email invitation or signed sharea
 | 🧠 **AI Auto-Grading** | MCQ compared automatically; Python coding answers executed in a sandbox and compared against expected stdout; essays scored by an LLM with a constructive explanation and optional rubric. |
 | 🐍 **Python Linting & Execution** | In-browser CodeMirror editor backed by a server-side Python linter and a sandboxed code runner for safe candidate practice. |
 | 🔗 **Stateless Shareable Links** | Signed self-registration links with expiration deadlines and optional access passwords — no account required for candidates. |
+| 🔄 **Employer-to-Employer Test Sharing** | Share an entire test with another registered employer by email; a new independent instance is created under the recipient's account and appears in their "My Tests" list. |
+| 📄 **Report Downloads** | Render markdown content into styled PDF or DOCX documents (`POST /api/v1/users/download`) for exporting test results and reports. |
 | 📬 **Automatic Background Mailers** | Candidate invitations, submission-result links, and password-reset emails sent via Resend. |
 | ⏱️ **Timed Sessions, Drafts & Retakes** | Redis-backed quiz timers, per-answer draft caching, and the ability for users to retake their own tests. |
 | 📊 **Exportable Telemetry CSVs** | Question-by-question scoring breakdowns and one-click CSV export of all submissions per test. |
@@ -204,8 +206,8 @@ Detailed endpoint specifications (auth, users, employer, question bank, assessme
 | Namespace | Base Path | Description |
 |-----------|-----------|-------------|
 | **Auth** | `/api/v1/auth` | Register, login, refresh, logout, and password resets |
-| **Users** | `/api/v1/users` | Profile, AI chat session + streaming, AI draft → test, take/submit/retake own tests, submissions |
-| **Employer** | `/api/v1/employer` | Test CRUD, AI draft generation, assignments, share links, submissions, score overrides, CSV export |
+| **Users** | `/api/v1/users` | Profile, AI chat session + streaming, AI draft → test, take/submit/retake own tests, submissions, report download (PDF/DOCX) |
+| **Employer** | `/api/v1/employer` | Test CRUD, AI draft generation, assignments, share links, employer-to-employer test sharing, submissions, score overrides, CSV export |
 | **Question Bank** | `/api/v1/employer/templates*` | Reusable question templates, categories, and filters |
 | **Assessment** | `/api/v1/assessment` | Token-based candidate instructions, take, drafts, submit, results |
 | **Admin** | `/api/v1/admin` | Platform-wide tests and submissions |
