@@ -71,6 +71,9 @@ async def score_essay(
         On any grading error, the answer is awarded min(5, max_score) so that
         grading never crashes the submission flow.
     """
+    if not answer.strip():
+        return {"score": 0}
+
     system_prompt = (
         "You are an expert essay grader. Grade the candidate's answer strictly "
         f"and fairly on a scale from 0 to {max_score} points.\n"
