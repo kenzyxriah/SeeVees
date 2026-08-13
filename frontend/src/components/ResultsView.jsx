@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import api from '../utils/api';
 import { getErrorMessage } from '../utils/errors';
 import MarkdownContent from './MarkdownContent';
@@ -17,9 +17,10 @@ export default function ResultsView({ submissionId: initialSubmissionId }) {
         setSubmissionId(id);
       }
     }
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const loadResult = async () => {
+  const loadResult = useCallback(async () => {
     if (!submissionId) return;
     try {
       const res = await api.get(`/assessment/result/${submissionId}`);
@@ -31,11 +32,11 @@ export default function ResultsView({ submissionId: initialSubmissionId }) {
     } catch (e) {
       setError(getErrorMessage(e) || 'Failed to fetch result details.');
     }
-  };
+  }, [submissionId]);
 
   useEffect(() => {
     loadResult();
-  }, [submissionId]);
+  }, [loadResult]);
 
   if (error) {
     return (

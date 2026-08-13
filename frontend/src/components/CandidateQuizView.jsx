@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import api from '../utils/api';
 import { getErrorMessage } from '../utils/errors';
 import ConfirmModal from './ConfirmModal';
@@ -23,7 +23,7 @@ export default function CandidateQuizView({ token }) {
   const [runOutcomes, setRunOutcomes] = useState({});
   const timerRef = useRef(null);
 
-  const fetchInstructions = async () => {
+  const fetchInstructions = useCallback(async () => {
     try {
       const res = await api.post('/assessment/instructions', { token });
       if (res.data.succeeded) {
@@ -34,13 +34,13 @@ export default function CandidateQuizView({ token }) {
     } catch (e) {
       setError(getErrorMessage(e) || 'Failed to load test instructions.');
     }
-  };
+  }, [token]);
 
   useEffect(() => {
     if (token) {
       fetchInstructions();
     }
-  }, [token]);
+  }, [token, fetchInstructions]);
 
   const startTest = async () => {
     setLoadingStep(true);
@@ -79,6 +79,7 @@ export default function CandidateQuizView({ token }) {
       }, 1000);
     }
     return () => clearInterval(timerRef.current);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [step]);
 
   useEffect(() => {

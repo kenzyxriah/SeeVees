@@ -132,6 +132,7 @@ export default function QuestionBankView() {
   useEffect(() => {
     loadFilters();
     loadTemplates(0, true);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [categoryFilter, difficultyFilter]);
 
   const confirmDelete = async () => {

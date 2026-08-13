@@ -21,7 +21,7 @@ const decodeJWT = (token) => {
         .join('')
     );
     return JSON.parse(jsonPayload);
-  } catch (e) {
+  } catch {
     return null;
   }
 };
@@ -90,7 +90,7 @@ export const AuthProvider = ({ children }) => {
         const decoded = decodeJWT(token);
         setUser(decoded);
       }
-    } catch (e) {
+    } catch {
       tokenStore.setToken(null);
       setUser(null);
     } finally {
@@ -118,4 +118,5 @@ export const AuthProvider = ({ children }) => {
   );
 };
 
+// oxlint-disable-next-line react/only-export-components
 export const useAuth = () => useContext(AuthContext);

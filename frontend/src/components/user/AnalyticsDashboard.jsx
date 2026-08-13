@@ -22,7 +22,7 @@ const AMBER = '#f59e0b';
 
 const TYPE_COLORS = { MCQ: INDIGO, CODING: PURPLE, ESSAY: AMBER };
 
-const ProgressCircle = ({ score, isPassed }) => {
+const ProgressCircle = ({ score, isPassed: _isPassed }) => {
   const radius = 16;
   const strokeWidth = 3;
   const circumference = 2 * Math.PI * radius;

@@ -61,6 +61,7 @@ export default function UserQuizView({ test, onExit, sessionToken }) {
       }, 1000);
     }
     return () => clearInterval(timerRef.current);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [step]);
 
   useEffect(() => {

@@ -6,7 +6,7 @@ import MarkdownEditor from '../MarkdownEditor';
 import AddToBankModal from './AddToBankModal';
 import TemplateImportPanel from './TemplateImportPanel';
 
-export default function EditTestQuestionsView({ test, onBack }) {
+export default function EditTestQuestionsView({ test, onBack: _onBack }) {
   const [questions, setQuestions] = useState([]);
   const [activeQuestionIdx, setActiveQuestionIdx] = useState(0);
   const [loading, setLoading] = useState(true);

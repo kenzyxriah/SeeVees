@@ -39,7 +39,6 @@ export default function CreateTestView({ onSuccess }) {
   };
 
   const removeQuestion = (id) => {
-    const idxToRemove = questions.findIndex((q) => q.id === id);
     const updated = questions.filter((q) => q.id !== id);
     setQuestions(updated);
     if (activeQuestionIdx >= updated.length) {

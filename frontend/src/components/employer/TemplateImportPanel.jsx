@@ -61,17 +61,20 @@ export default function TemplateImportPanel({ isOpen, onClose, onImport }) {
     setSearch('');
     loadFilters();
     loadTemplates(0, true);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
     loadTemplates(0, true);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [categoryFilter, difficultyFilter]);
 
   useEffect(() => {
     if (!isOpen) return;
     const timer = setTimeout(() => loadTemplates(0, true), 100);
     return () => clearTimeout(timer);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [search]);
 
   useEffect(() => {
