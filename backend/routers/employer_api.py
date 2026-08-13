@@ -58,6 +58,20 @@ class GenerateTestDraftRequest(BaseModel):
     num_questions: int = Field(7, ge=1, le=30)
     duration_minutes: int = Field(30, ge=1, le=300)
     pass_score: int = Field(10, ge=0)
+    types: list[str] = Field(default_factory=lambda: ["all"])
+
+    @field_validator("types")
+    @classmethod
+    def validate_types(cls, v: list[str]) -> list[str]:
+        valid_types = ["MCQ", "CODING", "ESSAY"]
+        if "all" in v:
+            if len(v) > 1:
+                raise ValueError("'all' cannot be combined with other question types")
+            return valid_types
+        for t in v:
+            if t not in valid_types:
+                raise ValueError(f"Invalid question type: '{t}'. Must be one of: MCQ, CODING, ESSAY, all")
+        return v
 
     class Config:
         extra = "forbid"
@@ -158,9 +172,6 @@ async def generate_employer_test_draft(
     """
     Generate a test draft via AI for the employer.
 
-    The user's message is passed as the task. When a test title already exists,
-    it is appended to the prompt. pass_score defaults to 10 and duration_minutes
-    is forwarded into ``generate_test_draft``.
     """
     try:
         task = request.task.strip()
@@ -172,6 +183,7 @@ async def generate_employer_test_draft(
             num_questions=request.num_questions,
             duration_minutes=request.duration_minutes,
             pass_score=request.pass_score,
+            question_types=request.types,
         )
         return generate_response(entity=draft, message="Test draft generated successfully")
     except Exception as e:

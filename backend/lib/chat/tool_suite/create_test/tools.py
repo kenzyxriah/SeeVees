@@ -65,6 +65,9 @@ class TestGenerationTool:
             f"Suggested pass score: {pass_score}\n"
             "Generate the test draft now, following all rules exactly."
         )
+        question_types = kwargs.pop("question_types", None)
+        if question_types:
+            user_prompt += f"\nHere are the question types you must use for the test: {', '.join(question_types)}"
 
         try:
             chat = GroqChat(system_prompt)
@@ -114,6 +117,7 @@ async def generate_test_draft(
     num_questions: int = DEFAULT_NUM_QUESTIONS,
     duration_minutes: int = DEFAULT_DURATION_MINUTES,
     pass_score: Optional[int] = None,
+    **kwargs
 ) -> dict[str, Any]:
     """Module-level convenience wrapper around :class:`TestGenerationTool`.
 
@@ -136,4 +140,5 @@ async def generate_test_draft(
         num_questions=num_questions,
         duration_minutes=duration_minutes,
         pass_score=pass_score,
+        **kwargs,
     )
