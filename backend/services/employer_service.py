@@ -37,7 +37,7 @@ async def assign_test_to_candidate(
     candidate_email: str,
     background_tasks: BackgroundTasks,
     expires_in_hours: float = 48,
-) -> tuple[TestAssignment, str]:
+) -> str:
     """
     Assign a test to a candidate email and schedule the invitation email.
 
@@ -50,19 +50,14 @@ async def assign_test_to_candidate(
         expires_in_hours (int, optional): Expiration hours. Defaults to 48.
 
     Returns:
-        tuple[TestAssignment, str]: Created TestAssignment instance and Test Title.
+        str: The assignment token (reused from cache when one is active).
     """
     test = await get_test_by_id(db, test_id, employer_id)
     redis_key = f"active_assignment:{test_id}:{candidate_email}"
-    if shared.redis_client:
-        active = await shared.redis_client.get(redis_key)
-        if active:
-            stmt = select(TestAssignment).where(TestAssignment.unique_token == active)
-            result = await db.execute(stmt)
-            existing_assignment = result.scalars().first()
-            if existing_assignment:
-                logger.info(f"Re-returned existing active assignment from Redis token for candidate {candidate_email} and test {test.title}")
-                return existing_assignment, test.title
+    active = await shared.redis_client.get(redis_key)
+    if active:
+        logger.info(f"Re-returned active assignment token for candidate {candidate_email} and test {test.title}")
+        return active
 
     token = secrets.token_urlsafe(32)
     expires_at = datetime.now(timezone.utc) + timedelta(hours=expires_in_hours)
@@ -94,7 +89,7 @@ async def assign_test_to_candidate(
     )
 
     logger.info(f"Candidate {candidate_email} has been assigned the technical test: {test.title}")
-    return assignment, test.title
+    return token
 
 
 

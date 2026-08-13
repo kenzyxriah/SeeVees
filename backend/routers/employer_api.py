@@ -261,7 +261,7 @@ async def assign_test(
     Assign a test to a candidate email and schedule email sending in the background.
     """
     try:
-        assignment, test_title = await assign_test_to_candidate(
+        token = await assign_test_to_candidate(
             db=db,
             test_id=request.test_id,
             employer_id=current_user.user_id,
@@ -272,12 +272,7 @@ async def assign_test(
 
         return generate_response(
             entity={
-                "id": str(assignment.id),
-                "test_id": assignment.test_id,
-                "candidate_email": assignment.candidate_email,
-                "expires_at": assignment.expires_at.isoformat() if assignment.expires_at else None,
-                "status": assignment.status,
-                "token": assignment.unique_token
+                "token": token,
             },
             message="Test assigned successfully"
         )
