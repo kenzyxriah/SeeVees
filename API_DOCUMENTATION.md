@@ -76,13 +76,13 @@ Authenticates an existing user and sets session cookies. Failed attempts are tra
   ```
 
 ### 3. Refresh Session
-Rotates the refresh token (from cookie) and returns a fresh access token.
+Rotates the refresh token (from cookie) and returns a fresh access token. Refresh tokens are signed JWTs carrying the user's `token_version`; any session whose `token_version` no longer matches the user's is rejected (e.g. after logout).
 
 - **Method/Path**: `POST /api/v1/auth/refresh`
 - **Requires**: `refresh_token` HTTPOnly cookie.
 
 ### 4. Logout User
-Revokes the access token in Redis and clears cookies.
+Revokes the access token in Redis, bumps the user's `token_version` (invalidating all issued refresh tokens), and clears cookies.
 
 - **Method/Path**: `POST /api/v1/auth/logout`
 

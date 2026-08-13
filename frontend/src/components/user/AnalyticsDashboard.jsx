@@ -209,7 +209,6 @@ export default function AnalyticsDashboard({ data }) {
         <KpiCard
           label="Assigned"
           value={summary.assigned_count}
-          sub={`${summary.own_count} taken on your own`}
           accent={DANGER}
           icon={<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M16 3h5v5"/><path d="M8 3H3v5"/><path d="M21 8v8h-2v-6H5v6H3V8z"/><path d="M3 16v5h5"/><path d="M16 21h5v-5"/></svg>}
         />

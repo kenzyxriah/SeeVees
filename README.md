@@ -100,6 +100,7 @@ Employers build and distribute assessments via email invitation or signed sharea
 | last_name        |                        | deleted          |
 | overview         |                        | created_at       |
 | skills           |                        +------------------+
+| token_version    |
 | created_at       |
 +------------------+
         |                                      |
