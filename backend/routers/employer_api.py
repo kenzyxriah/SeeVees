@@ -27,8 +27,6 @@ from services.user_service import (
     create_test,
 )
 from services.ai_service import generate_test_draft
-from services.email_service import send_email
-from core.config import BASE_URL
 
 
 class QuestionPayload(BaseModel):
@@ -268,16 +266,8 @@ async def assign_test(
             test_id=request.test_id,
             employer_id=current_user.user_id,
             candidate_email=request.candidate_email,
-            expires_in_hours=request.expires_in_hours
-        )
-
-        access_link = f"{BASE_URL}/assessment/take?token={assignment.unique_token}"
-        background_tasks.add_task(
-            send_email,
-            candidate_email=assignment.candidate_email,
-            test_title=test_title,
-            access_link=access_link,
-            expires_at=assignment.expires_at
+            expires_in_hours=request.expires_in_hours,
+            background_tasks=background_tasks,
         )
 
         return generate_response(

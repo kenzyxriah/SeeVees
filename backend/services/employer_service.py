@@ -1,4 +1,5 @@
 import secrets
+import re
 import uuid
 import io
 import asyncio
@@ -34,16 +35,18 @@ async def assign_test_to_candidate(
     test_id: int,
     employer_id: uuid.UUID,
     candidate_email: str,
+    background_tasks: BackgroundTasks,
     expires_in_hours: float = 48,
 ) -> tuple[TestAssignment, str]:
     """
-    Assign a test to a candidate email.
+    Assign a test to a candidate email and schedule the invitation email.
 
     Args:
         db (AsyncSession): Database session.
         test_id (int): Test ID.
         employer_id (uuid.UUID): Employer User ID.
         candidate_email (str): Candidate email address.
+        background_tasks (BackgroundTasks): FastAPI BackgroundTasks used to send the invitation email.
         expires_in_hours (int, optional): Expiration hours. Defaults to 48.
 
     Returns:
@@ -78,6 +81,17 @@ async def assign_test_to_candidate(
 
     ttl = max(1, int(expires_in_hours * 3600))
     await shared.redis_client.setex(redis_key, ttl, token)
+
+    access_link = f"{BASE_URL}/assessment/take?token={token}"
+    background_tasks.add_task(
+        send_email,
+        recipients={
+            "candidate_email": candidate_email,
+            "access_link": access_link,
+            "expires_at": expires_at,
+        },
+        test_title=test.title,
+    )
 
     logger.info(f"Candidate {candidate_email} has been assigned the technical test: {test.title}")
     return assignment, test.title
@@ -276,6 +290,8 @@ async def bulk_assign_candidates_from_csv(
     """
     Bulk assign candidates to a test from an uploaded CSV file containing email addresses.
 
+    Emails are filtered against a basic regex pattern before assignment 
+
     Args:
         db (AsyncSession): Database session.
         test_id (int): Test ID.
@@ -301,54 +317,68 @@ async def bulk_assign_candidates_from_csv(
     unique_emails = list(set(emails_series.tolist()))
     unique_emails = [email for email in unique_emails if email]
 
-    redis_keys = [f"active_assignment:{test_id}:{email}" for email in unique_emails]
+    email_pattern = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
+    valid_emails = [email for email in unique_emails if email_pattern.match(email)]
+
+    redis_keys = [f"active_assignment:{test_id}:{email}" for email in valid_emails]
     active_tokens = []
     if redis_keys:
         active_tokens = await shared.redis_client.mget(redis_keys)
     else:
-        active_tokens = [None] * len(unique_emails)
+        active_tokens = [None] * len(valid_emails)
 
-    total_uploaded = len(unique_emails)
+    total_uploaded = len(valid_emails)
     expires_at = datetime.now(timezone.utc) + timedelta(hours=expires_in_hours)
 
-    async def process_candidate(candidate_email: str, active_token: Optional[str]) -> bool:
+    async def process_candidate(candidate_email: str, active_token: Optional[str]) -> Optional[dict[str, Any]]:
         if active_token:
-            return False
+            existing_link = f"{BASE_URL}/assessment/take?token={active_token}"
+            already_sent = await shared.redis_client.get(f"sent_email:{candidate_email}:{existing_link}")
+            if already_sent:
+                logger.info(f"Skipping already-emailed candidate {candidate_email}")
+                return None
+            access_link = existing_link
+        else:
+            token = secrets.token_urlsafe(32)
 
-        token = secrets.token_urlsafe(32)
-        
-        assignment = TestAssignment(
-            test_id=test.id,
-            candidate_email=candidate_email,
-            unique_token=token,
-            status=AssignmentStatusEnum.PENDING,
-            expires_at=expires_at,
-        )
+            assignment = TestAssignment(
+                test_id=test.id,
+                candidate_email=candidate_email,
+                unique_token=token,
+                status=AssignmentStatusEnum.PENDING,
+                expires_at=expires_at,
+            )
 
-        db.add(assignment)
+            db.add(assignment)
 
-        if shared.redis_client:
             redis_key = f"active_assignment:{test_id}:{candidate_email}"
             ttl = max(1, int(expires_in_hours * 3600))
             await shared.redis_client.setex(redis_key, ttl, token)
 
-        access_link = f"{BASE_URL}/assessment/take?token={token}"
-        background_tasks.add_task(
-            send_email,
-            candidate_email=candidate_email,
-            test_title=test.title,
-            access_link=access_link,
-            expires_at=expires_at
-        )
-        return True
+            access_link = f"{BASE_URL}/assessment/take?token={token}"
+
+        return {
+            "candidate_email": candidate_email,
+            "access_link": access_link,
+            "expires_at": expires_at,
+        }
 
     tasks = [
         process_candidate(email, active_token)
-        for email, active_token in zip(unique_emails, active_tokens)
+        for email, active_token in zip(valid_emails, active_tokens)
     ]
     
     results = await asyncio.gather(*tasks)
-    successfully_assigned = sum(1 for r in results if r)
+    recipients = [r for r in results if r is not None]
+    successfully_assigned = len(recipients)
+
+    if recipients:
+        background_tasks.add_task(
+            send_email,
+            recipients=recipients,
+            test_title=test.title,
+            batch=True,
+        )
 
     if successfully_assigned > 0:
         await db.flush()
@@ -558,7 +588,7 @@ async def clear_template_filters_cache(employer_id: uuid.UUID) -> None:
         await shared.redis_client.delete(f"template_filters:{employer_id}")
 
 
-def _validate_category_name(category: str) -> None:
+def validate_category_name(category: str) -> None:
     """
     Reject category labels that would break URL path routing.
 
@@ -601,7 +631,7 @@ async def create_question_template(
     Returns:
         QuestionTemplate: Created QuestionTemplate instance.
     """
-    _validate_category_name(category)
+    validate_category_name(category)
 
     template = QuestionTemplate(
         created_by_id=employer_id,
@@ -660,7 +690,7 @@ async def update_question_template(
     """
     template = await get_question_template_by_id(db, template_id, employer_id)
 
-    _validate_category_name(category)
+    validate_category_name(category)
 
     template.title = title
     template.category = category
