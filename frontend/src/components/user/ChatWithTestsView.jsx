@@ -415,8 +415,8 @@ export default function ChatWithTestsView() {
               }
 
               return (
-                <div key={i} className="chat-msg-row" style={{ display: 'flex', justifyContent: 'flex-start', maxWidth: '100%' }}>
-                  <div>
+                <div key={i} className="chat-msg-row" style={{ display: 'flex', justifyContent: 'flex-start', maxWidth: '100%', width: '100%' }}>
+                  <div style={{ width: '100%' }}>
                     <div style={{
                       fontSize: '0.95rem',
                       lineHeight: 1.65,
@@ -424,7 +424,13 @@ export default function ChatWithTestsView() {
                       color: 'var(--text-main)',
                     }}>
                       {m.content ? (
-                        <MarkdownContent content={m.content} />
+                        <MarkdownContent
+                          content={m.content}
+                          onContentChange={(newContent) => {
+                            setMessages((prev) => prev.map((msg, idx) => idx === i ? { ...msg, content: newContent } : msg));
+                          }}
+                          readOnly={loading}
+                        />
                       ) : (
                         <span className="loader" style={{ width: '16px', height: '16px', borderWidth: '2px' }} />
                       )}
