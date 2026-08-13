@@ -1,14 +1,16 @@
 import uuid
-from fastapi import APIRouter, Depends
-from fastapi.responses import StreamingResponse
+import os
+from fastapi import APIRouter, Depends, BackgroundTasks
+from fastapi.responses import StreamingResponse, FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from pydantic import BaseModel, Field
-from typing import Optional
+from typing import Optional, Literal
 
 from common.api_response import generate_response, generate_error_response, generate_route_error_response
 from common.logger import logger
 from core.database import get_db
 from core.auth import get_current_user, User
+from lib.file_utils import markdown_to_file, unlink_temp_file
 from services.user_service import get_user_profile, update_user_profile, get_public_user_profile
 from services.retrieve_service import get_submission_by_id
 from services.user_service import (
@@ -75,6 +77,15 @@ class RetakeTestRequest(BaseModel):
 
     class Config:
         extra = "forbid"
+
+
+class DownloadFileRequest(BaseModel):
+    content: str = Field(..., min_length=1)
+    type: Literal["docx", "pdf"] = Field(...)
+
+    class Config:
+        extra = "forbid"
+
 
 
 
@@ -439,4 +450,36 @@ async def retake_user_submission(
                 "This submission is tied to an assigned test and cannot be retaken",
                 "You can only retake tests you created yourself"
             ]
+        )
+
+
+@router.post("/download")
+async def download_file(
+    request: DownloadFileRequest,
+    background_tasks: BackgroundTasks,
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Convert markdown content to a DOCX or PDF report and return it as a download.
+    """
+    try:
+        file_format = request.type.lower()
+        output_path = await markdown_to_file(request.content, file_format)
+
+        media_map = {
+            "pdf": "application/pdf",
+            "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        }
+
+        background_tasks.add_task(unlink_temp_file, output_path)
+
+        return FileResponse(
+            output_path,
+            media_type=media_map[file_format],
+            filename=os.path.basename(output_path),
+        )
+    except Exception as e:
+        logger.exception("An unexpected error occurred while converting file")
+        return generate_route_error_response(route_label="Error converting file", exc=e,
+            fallback_message="Could not convert file.",
         )
