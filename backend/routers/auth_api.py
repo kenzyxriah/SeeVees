@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, status, HTTPException, Request, Cookie, BackgroundTasks
 from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
 from pydantic import BaseModel, Field
 from typing import Optional
 import urllib.parse
@@ -10,7 +11,7 @@ from common import shared
 from common.logger import logger
 from core.database import get_db
 from core.limiter import limiter
-from models.user import RoleEnum
+from models.user import RoleEnum, User as DbUser
 from services.auth_service import register_user, authenticate_user
 from services.password_reset_service import request_password_reset, process_password_reset
 from services.email_service import send_password_reset_email
@@ -155,7 +156,7 @@ async def login(request: Request, payload: LoginRequest, db: AsyncSession = Depe
 
 
 @router.post("/refresh")
-async def refresh(refresh_token: Optional[str] = Cookie(None)):
+async def refresh(refresh_token: Optional[str] = Cookie(None), db: AsyncSession = Depends(get_db)):
     """
     Refresh the access token using the refresh token from HttpOnly cookie.
     """
@@ -175,6 +176,21 @@ async def refresh(refresh_token: Optional[str] = Cookie(None)):
     user_id = payload["user_id"]
     role = payload["role"]
     email = payload["email"]
+
+    stmt = select(DbUser).where(DbUser.id == user_id)
+    result = await db.execute(stmt)
+    user = result.scalar_one_or_none()
+    if not user:
+        await delete_refresh_token(refresh_token)
+        exc = HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="User account no longer exists."
+        )
+        response = generate_route_error_response(route_label="Error refreshing token", exc=exc,
+            fallback_message="User account no longer exists."
+        )
+        response.delete_cookie(**COOKIE_SETTINGS)
+        return response
 
     new_refresh_token = generate_refresh_token()
     await store_refresh_token(
