@@ -74,12 +74,12 @@ export default function PreformattedTextBlock({ language, content, onContentChan
         display: 'flex',
         justifyContent: 'space-between',
         alignItems: 'center',
-        background: '#cbd5e1',
+        background: '#f3e8ff',
         padding: '0.4rem 0.8rem',
-        color: '#334155',
+        color: '#6b21a8',
         fontFamily: 'system-ui, -apple-system, sans-serif',
         fontSize: '0.8rem',
-        borderBottom: '1px solid #e2e8f0',
+        borderBottom: '1px solid #e9d5ff',
       }}>
         <div>
           {onContentChange && !parentReadOnly && (
@@ -87,8 +87,8 @@ export default function PreformattedTextBlock({ language, content, onContentChan
               onClick={() => setEditMode(!editMode)}
               style={{
                 background: editMode ? 'var(--primary, #6366f1)' : '#ffffff',
-                color: editMode ? '#ffffff' : '#334155',
-                border: '1px solid rgba(0, 0, 0, 0.15)',
+                color: editMode ? '#ffffff' : '#6b21a8',
+                border: '1px solid #e9d5ff',
                 padding: '0.25rem 0.75rem',
                 borderRadius: '20px',
                 cursor: 'pointer',
@@ -126,7 +126,7 @@ export default function PreformattedTextBlock({ language, content, onContentChan
             style={{
               background: 'none',
               border: 'none',
-              color: copied ? '#10b981' : '#475569',
+              color: copied ? '#10b981' : '#6b21a8',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
@@ -156,7 +156,7 @@ export default function PreformattedTextBlock({ language, content, onContentChan
                 style={{
                   background: 'none',
                   border: 'none',
-                  color: '#475569',
+                  color: '#6b21a8',
                   cursor: 'pointer',
                   display: 'flex',
                   alignItems: 'center',
@@ -178,7 +178,7 @@ export default function PreformattedTextBlock({ language, content, onContentChan
                     right: 0,
                     marginTop: '0.4rem',
                     background: '#ffffff',
-                    border: '1px solid #e2e8f0',
+                    border: '1px solid #e9d5ff',
                     borderRadius: '6px',
                     boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
                     zIndex: 10,
@@ -201,9 +201,9 @@ export default function PreformattedTextBlock({ language, content, onContentChan
                       display: 'flex',
                       alignItems: 'center',
                       gap: '0.4rem',
-                      color: '#334155',
+                      color: '#6b21a8',
                     }}
-                    onMouseEnter={(e) => e.target.style.background = '#f1f5f9'}
+                    onMouseEnter={(e) => e.target.style.background = '#f3e8ff'}
                     onMouseLeave={(e) => e.target.style.background = 'none'}
                   >
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="red" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -225,9 +225,9 @@ export default function PreformattedTextBlock({ language, content, onContentChan
                       display: 'flex',
                       alignItems: 'center',
                       gap: '0.4rem',
-                      color: '#334155',
+                      color: '#6b21a8',
                     }}
-                    onMouseEnter={(e) => e.target.style.background = '#f1f5f9'}
+                    onMouseEnter={(e) => e.target.style.background = '#f3e8ff'}
                     onMouseLeave={(e) => e.target.style.background = 'none'}
                   >
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="blue" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -246,7 +246,7 @@ export default function PreformattedTextBlock({ language, content, onContentChan
               style={{
                 background: 'none',
                 border: 'none',
-                color: '#475569',
+                color: '#6b21a8',
                 cursor: 'pointer',
                 display: 'flex',
                 alignItems: 'center',
