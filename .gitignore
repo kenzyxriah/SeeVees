@@ -7,3 +7,4 @@ venv/
 integration_tests/
 seeveses_env/
 backend/run_migration.py
+backend/run_clear_redis.py

@@ -92,10 +92,9 @@ async def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(s
         email: str = payload.get("email")
         if not email or not isinstance(email, str):
             raise HTTPException(status_code=401, detail="Invalid token: missing or invalid email")
-
-        is_blacklisted = await shared.redis_client.get(f"blacklist_user:{user_id}")
-        if is_blacklisted:
-            raise HTTPException(status_code=401, detail="Invalid token: Logged out")
+ 
+        if await shared.redis_client.get(f"token:{user_id}") != token:
+            raise HTTPException(status_code=401, detail="Session has expired")
 
         return User(
             user_id=user_id,
@@ -163,21 +162,18 @@ async def get_refresh_token_payload(refresh_token: str) -> Optional[dict]:
     Returns:
         Optional[dict]: The user payload associated with the refresh token.
     """
-    try:
-        payload = jwt.decode(refresh_token, SECRET_KEY, algorithms=["HS256"])
-        if payload.get("type") != "refresh":
-            return None
-        return payload
-    except Exception:
+    payload = jwt.decode(refresh_token, SECRET_KEY, algorithms=["HS256"])
+    if payload.get("type") != "refresh":
         return None
+    return payload
 
 
 async def delete_access_token(user_id: str) -> None:
     """
-    Add the user to the access token blacklist in Redis for 1 hour.
+    Delete the active access token from Redis cache.
     """
-    key = f"blacklist_user:{user_id}"
-    await shared.redis_client.set(key, "1", ex=3600)
+    key = f"token:{user_id}"
+    await shared.redis_client.delete(key)
 
 
 

@@ -103,21 +103,10 @@ async def authenticate_user(
     return {"access_token": token, "refresh_token": refresh_token, "token_type": "bearer"}
 
 
-async def logout_user(db: AsyncSession, refresh_token: Optional[str]) -> None:
+async def logout_user(db: AsyncSession, user_id: str) -> None:
     """
     Invalidate user session on logout by deleting active access token from Redis and incrementing token_version.
     """
-    if not refresh_token:
-        return
-
-    payload = await get_refresh_token_payload(refresh_token)
-    if not payload:
-        return
-
-    user_id = payload.get("user_id")
-    if not user_id:
-        return
-
     await delete_access_token(user_id)
     stmt = select(User).where(User.id == user_id)
     result = await db.execute(stmt)

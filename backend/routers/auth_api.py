@@ -209,11 +209,14 @@ async def refresh(refresh_token: Optional[str] = Cookie(None), db: AsyncSession 
 
 
 @router.post("/logout")
-async def logout(refresh_token: Optional[str] = Cookie(None), db: AsyncSession = Depends(get_db)):
+async def logout(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
     """
     Logout user by deleting refresh token from Redis and clearing the cookie.
     """
-    await logout_user(db, refresh_token)
+    await logout_user(db, current_user.user_id)
 
     response = generate_response(
         succeeded=True,
