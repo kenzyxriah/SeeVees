@@ -200,7 +200,6 @@ def get_google_auth_url(state: str) -> str:
         "response_type": "code",
         "scope": OIDC_SCOPES,
         "state": state,
-        "prompt": "select_account",
     }
     return f"{GOOGLE_AUTH_URL}?{urllib.parse.urlencode(params)}"
 
