@@ -4,6 +4,7 @@ from pydantic import BaseModel
 from fastapi import HTTPException, Depends, Header
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 import jwt, uuid, secrets, json
+from jwt.algorithms import RSAAlgorithm
 import urllib.parse
 
 from common import shared
@@ -254,9 +255,10 @@ async def verify_id_token(id_token: str) -> Optional[dict[str, Any]]:
             logger.warning("Google ID token key id not found in JWKS")
             return None
 
+        public_key = RSAAlgorithm.from_jwk(key)
         claims = jwt.decode(
             id_token,
-            key,
+            public_key,
             algorithms=["RS256"],
             audience=GOOGLE_CLIENT_ID,
             issuer=GOOGLE_ISSUER,
