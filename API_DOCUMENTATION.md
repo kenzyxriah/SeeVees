@@ -102,6 +102,21 @@ Landing endpoint for reset links. Applies the new password, logs the user in, an
 - **Method/Path**: `GET /api/v1/auth/reset-password?token=<reset_token>`
 - **Response**: `303` redirect to `/` on success, or `/#/login?error=...` on failure.
 
+### 7. Google Login Redirect
+Initiates the Google OIDC Single Sign-In flow.
+
+- **Method/Path**: `GET /api/v1/auth/google/login`
+- **Response**: Generates a secure CSRF state token, sets an `oauth_state` cookie, and returns a `303 See Other` redirect to Google's OIDC consent page.
+
+### 8. Google Login Callback
+Callback endpoint targeted by Google after user approval.
+
+- **Method/Path**: `GET /api/v1/auth/google/callback?code=<auth_code>&state=<state_token>`
+- **Requires**: `code` and `state` query parameters, and a matching `oauth_state` cookie.
+- **Response**:
+  - **Success**: Exchanges the code for Google's ID token, validates the signature, authenticates the email against existing users, sets the `refresh_token` HTTPOnly cookie, and returns a `303 See Other` redirect to `/`.
+  - **Failure**: Returns a `303 See Other` redirect to `/#/login?error=<url_encoded_error>`.
+
 ---
 
 ## 👤 User Endpoints (`/api/v1/users`)

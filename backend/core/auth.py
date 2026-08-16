@@ -1,18 +1,24 @@
 from datetime import datetime, timedelta, timezone
-from typing import Optional, Literal, get_args
+from typing import Any, Optional, Literal, get_args
 from pydantic import BaseModel
 from fastapi import HTTPException, Depends, Header
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 import jwt, uuid, secrets, json
+import urllib.parse
 
-from core.config import SECRET_KEY
 from common import shared
 from common.logger import logger
+from .config import SECRET_KEY, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI
 
 security = HTTPBearer()
 
 Role = Literal["ADMIN", "EMPLOYER", "USER"]
 
+GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
+GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
+GOOGLE_JWKS_URL = "https://www.googleapis.com/oauth2/v3/certs"
+GOOGLE_ISSUER = "https://accounts.google.com"
+OIDC_SCOPES = "openid email profile"
 
 class User(BaseModel):
     user_id: uuid.UUID
@@ -175,6 +181,103 @@ async def delete_access_token(user_id: str) -> None:
     key = f"token:{user_id}"
     await shared.redis_client.delete(key)
 
+
+
+def get_google_auth_url(state: str) -> str:
+    """
+    Generate the authorization URL to redirect users to Google's OIDC consent page.
+
+    Args:
+        state (str): Unique anti-forgery state token to mitigate CSRF attacks.
+
+    Returns:
+        str: Fully formatted URL string with query parameters.
+    """
+    params = {
+        "client_id": GOOGLE_CLIENT_ID,
+        "redirect_uri": GOOGLE_REDIRECT_URI,
+        "response_type": "code",
+        "scope": OIDC_SCOPES,
+        "state": state,
+        "prompt": "select_account",
+    }
+    return f"{GOOGLE_AUTH_URL}?{urllib.parse.urlencode(params)}"
+
+
+async def exchange_code_for_id_token(code: str) -> dict[str, Any]:
+    """
+    Exchange the authorization code received from Google for an access and ID token.
+
+    Args:
+        code (str): Authorization code returned by Google callback.
+
+    Returns:
+        dict[str, Any]: Parsed JSON response containing id_token and access_token.
+    """
+    payload = {
+        "code": code,
+        "client_id": GOOGLE_CLIENT_ID,
+        "client_secret": GOOGLE_CLIENT_SECRET,
+        "redirect_uri": GOOGLE_REDIRECT_URI,
+        "grant_type": "authorization_code",
+    }
+    response = await shared.http_client.post(GOOGLE_TOKEN_URL, data=payload)
+    if response.status_code != 200:
+        logger.error(f"Google token exchange failed. Status: {response.status_code}, Response: {response.text}")
+        raise ValueError("Google token exchange failed")
+    return response.json()
+
+
+async def verify_id_token(id_token: str) -> Optional[dict[str, Any]]:
+    """
+    Verify the signature and claims of the Google ID token using Google's public JWKS.
+
+    Args:
+        id_token (str): JWT ID token string from Google.
+
+    Returns:
+        Optional[dict[str, Any]]: Validated token claims if verification passes, else None.
+    """
+    try:
+        cached_jwks = await shared.redis_client.get("google_jwks")
+        if cached_jwks:
+            jwks = json.loads(cached_jwks)
+        else:
+            res = await shared.http_client.get(GOOGLE_JWKS_URL)
+            jwks = res.json().get("keys", [])
+            await shared.redis_client.set("google_jwks", json.dumps(jwks), ex=86400)
+
+        header = jwt.get_unverified_header(id_token)
+        keys = [k for k in jwks if k.get("kid") == header.get("kid")]
+        key = keys[0] if keys else None
+        if not key:
+            logger.warning("Google ID token key id not found in JWKS")
+            return None
+
+        claims = jwt.decode(
+            id_token,
+            key,
+            algorithms=["RS256"],
+            audience=GOOGLE_CLIENT_ID,
+            issuer=GOOGLE_ISSUER,
+        )
+        if not claims.get("email_verified"):
+            logger.warning(f"Google ID token email not verified for {claims.get('email')}")
+            return None
+        return claims
+    except Exception as e:
+        logger.exception(f"Failed to verify Google ID token: {e}")
+        return None
+
+
+def generate_oauth_state() -> str:
+    """
+    Generate a cryptographically secure random UUID string for OIDC state parameters.
+
+    Returns:
+        str: Generated UUID string.
+    """
+    return str(uuid.uuid4())
 
 
 

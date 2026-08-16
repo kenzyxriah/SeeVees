@@ -12,7 +12,16 @@ from common.logger import logger
 from core.database import get_db
 from core.limiter import limiter
 from models.user import RoleEnum, User as DbUser
-from services.auth_service import register_user, authenticate_user, logout_user
+from services.auth_service import (
+    register_user, 
+    authenticate_user, 
+    authenticate_google_user, 
+    logout_user,
+    fetch_token, 
+    generate_refresh_token, 
+    get_refresh_token_payload,
+    
+)
 from services.password_reset_service import request_password_reset, process_password_reset
 from services.email_service import send_password_reset_email
 from core.auth import *
@@ -142,6 +151,68 @@ async def login(request: Request, payload: LoginRequest, db: AsyncSession = Depe
             fallback_message="Could not authenticate user.",
             allowed_details={"Invalid email or password"},
         )
+
+
+@router.get("/google/login")
+async def google_login():
+    """
+    Redirect the user to Google's OIDC consent screen to sign in with Google.
+    """
+    state = generate_oauth_state()
+    await shared.redis_client.setex(f"oauth_state:{state}", 600, "1")
+
+    response = RedirectResponse(url=get_google_auth_url(state), status_code=status.HTTP_303_SEE_OTHER)
+    response.set_cookie(
+        key="oauth_state",
+        value=state,
+        max_age=600,
+        httponly=True,
+        samesite="lax",
+        secure=ENVIRONMENT != "local",
+        path="/",
+    )
+    return response
+
+
+@router.get("/google/callback")
+async def google_callback(
+    request: Request,
+    code: str,
+    state: str,
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Handle Google's OIDC callback: verify the ID token and log the user in,
+    or redirect back to login if no matching account exists.
+    """
+    cookie_state = request.cookies.get("oauth_state")
+    cached_state = await shared.redis_client.get(f"oauth_state:{state}")
+    if not cookie_state or cookie_state != state or not cached_state:
+        encoded = urllib.parse.quote("Invalid Google sign-in session. Please try again.")
+        return RedirectResponse(url=f"/#/login?error={encoded}", status_code=status.HTTP_303_SEE_OTHER)
+
+    await shared.redis_client.delete(f"oauth_state:{state}")
+
+    try:
+        token_data = await exchange_code_for_id_token(code)
+        id_token = token_data.get("id_token")
+        claims = await verify_id_token(id_token)
+        if not claims or not claims.get("email"):
+            raise HTTPException(status_code=400, detail="Unable to verify Google sign-in")
+
+        token_response = await authenticate_google_user(db=db, email=claims["email"])
+        response = RedirectResponse(url="/", status_code=status.HTTP_303_SEE_OTHER)
+        response.set_cookie(
+            value=token_response["refresh_token"],
+            max_age=MAX_AGE,
+            **COOKIE_SETTINGS
+        )
+        return response
+    except Exception as e:
+        logger.exception("Google sign-in failed")
+        detail = getattr(e, "detail", "Google sign-in failed. Please try again.")
+        encoded = urllib.parse.quote(str(detail))
+        return RedirectResponse(url=f"/#/login?error={encoded}", status_code=status.HTTP_303_SEE_OTHER)
 
 
 @router.post("/refresh")

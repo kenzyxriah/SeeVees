@@ -103,6 +103,39 @@ async def authenticate_user(
     return {"access_token": token, "refresh_token": refresh_token, "token_type": "bearer"}
 
 
+async def authenticate_google_user(
+    db: AsyncSession,
+    email: str,
+) -> dict[str, str]:
+    """
+    Authenticate a user by a verified Google email, returning an access token.
+
+    Args:
+        db (AsyncSession): Database session.
+        email (str): Verified email address from Google's ID token.
+
+    Returns:
+        dict[str, str]: Dictionary containing access_token and token_type.
+
+    Raises:
+        HTTPException: If no account exists for the provided email.
+    """
+    stmt = select(User).where(User.email == email)
+    result = await db.execute(stmt)
+    user = result.scalar_one_or_none()
+
+    if not user:
+        logger.warning(f"Google login failed: no account for {email}")
+        raise HTTPException(status_code=404, detail="No account found with this email. Please register using our signup form first.")
+
+    token_kwargs = {"user_id": str(user.id), "role": user.role, "email": user.email}
+    token = await fetch_token(**token_kwargs)
+    refresh_token = generate_refresh_token(**token_kwargs, token_version=user.token_version)
+    logger.info(f"User authenticated via Google: {user.email}")
+
+    return {"access_token": token, "refresh_token": refresh_token, "token_type": "bearer"}
+
+
 async def logout_user(db: AsyncSession, user_id: str) -> None:
     """
     Invalidate user session on logout by deleting active access token from Redis and incrementing token_version.

@@ -26,6 +26,10 @@ RESEND_API_KEY: str = config("RESEND_API_KEY", default="")
 GROQ_API_KEY: str = config("GROQ_API_KEY", default="")
 HF_TOKEN: str = config("HF_TOKEN", default="")
 
+GOOGLE_CLIENT_ID: str = config("GOOGLE_CLIENT_ID", default="")
+GOOGLE_CLIENT_SECRET: str = config("GOOGLE_CLIENT_SECRET", default="")
+GOOGLE_REDIRECT_URI: str = config("GOOGLE_REDIRECT_URI", default="")
+
 SMTP_SERVER: str = config("SMTP_SERVER", default="smtp.gmail.com")
 SENDER_EMAIL: str = config("SENDER_EMAIL", default="")
 SENDER_PASSWORD: str = config("SENDER_PASSWORD", default="")

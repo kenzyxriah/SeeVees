@@ -89,7 +89,42 @@ Resend is a developer-friendly transactional email service that ensures your inv
 
 ---
 
-## Step 4: Deploy on Render
+## Step 4: Set Up Google OAuth (Single Sign-In)
+
+Google Sign-In is completely free and manages fast, secure OIDC authentication for your users.
+
+1. **Create Google Cloud Project**:
+   - Visit the [Google Cloud Console](https://console.cloud.google.com/) and log in.
+   - Click the project dropdown selector and click **New Project**.
+   - Name your project **`SeeVees`** and click **Create**. Select the project once it is ready.
+2. **Configure Google Auth Platform Consent Screen**:
+   - Go to **APIs & Services** > **OAuth consent screen** and click **Get started**.
+   - **App Information**: Set App Name to `SeeVees` and select your support email. Click **Next**.
+   - **Audience**: Select **External** (allowing any Gmail user to log in) and click **Next**.
+   - **Contact Information**: Enter your developer contact email. Click **Next** and click **Create**.
+3. **Configure Scopes (Data Access)**:
+   - Click **Data Access** in the left menu.
+   - Click **Add or remove scopes**.
+   - In the right-hand panel, select the checkmarks for:
+     * `.../auth/userinfo.email`
+     * `.../auth/userinfo.profile`
+     * `openid`
+   - Scroll to the bottom and click **Update**.
+4. **Generate Client Credentials**:
+   - Click **Clients** in the left menu.
+   - Click **Create Client** and select **Web application**.
+   - Set Name to `SeeVees App`.
+   - Under **Authorized redirect URIs**, click **Add URI** and add:
+     * Production callback URI: `https://seevees.onrender.com/api/v1/auth/google/callback`
+     * Local development callback URI: `http://localhost:8080/api/v1/auth/google/callback`
+   - Click **Create** and copy the generated **Client ID** and **Client Secret**.
+5. **Publish the App**:
+   - Click **Audience** in the left menu.
+   - Under "Publishing status", click the **Publish App** button and confirm so your live users do not see unverified app warnings.
+
+---
+
+## Step 5: Deploy on Render
 
 Render hosts your unified Docker container. It pulls your repository, compiles React assets, bundles it with the FastAPI backend, and serves it on the `.onrender.com` subdomain.
 
@@ -101,7 +136,7 @@ Render hosts your unified Docker container. It pulls your repository, compiles R
    - Connect your `SeeVees` repository (`https://github.com/kenzyxriah/SeeVees`).
 3. **Configure Service Settings**:
    - **Name**: `seevees`
-   - **Branch**: `q_dev` (or the branch you want to deploy from).
+   - **Branch**: `main` (or the branch you want to deploy from).
    - **Runtime**: Select **Docker**.
    - **Instance Type**: Select **Free**.
 4. **Configure Environment Variables**:
@@ -119,6 +154,9 @@ Render hosts your unified Docker container. It pulls your repository, compiles R
      * `REDIS_PORT` = `[Your Upstash Port]`
      * `REDIS_PASSWORD` = `[Your Upstash Password]`
      * `RESEND_API_KEY` = `[Your Resend API Key starting with re_...]`
+     * `GOOGLE_CLIENT_ID` = `[Your Google Client ID]`
+     * `GOOGLE_CLIENT_SECRET` = `[Your Google Client Secret]`
+     * `GOOGLE_REDIRECT_URI` = `https://seevees.onrender.com/api/v1/auth/google/callback`
    - Click **Create Web Service**.
 5. **Add Your Custom Domain- if custom domain**:
    - Once the service starts deploying, go to **Settings** > **Custom Domains** inside your Render service dashboard.
