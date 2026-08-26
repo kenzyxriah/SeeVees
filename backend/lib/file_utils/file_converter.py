@@ -1,5 +1,5 @@
 import os
-import fitz
+import pymupdf
 from uuid import uuid4
 from docx import Document
 from .md_util import (
