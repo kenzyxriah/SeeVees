@@ -1,3 +1,5 @@
+from typing import Optional
+
 def format_message(msg):
     
     if isinstance(msg, list) and len(msg) > 0 and isinstance(msg[0], dict) and "role" in msg[0]:
@@ -18,3 +20,19 @@ def format_message(msg):
 
     else:
         raise TypeError(f"Unsupported message type: {type(msg)}")
+
+def extract_validation_failed(exc: Exception) -> Optional[str]:
+    """
+    Return the malformed generation from a structured-output validation error `json_validate_failed`.
+
+    Args:
+        exc (Exception): The exception raised by the provider.
+
+    Returns:
+        Optional[str]: The failed generation text, or None if not a JSON validation failure.
+    """
+    error = (getattr(exc, "body", None) or {}).get("error") or {}
+    if error.get("code") != "json_validate_failed":
+        return None
+    failed = error.get("failed_generation")
+    return failed if isinstance(failed, str) and failed.strip() else None

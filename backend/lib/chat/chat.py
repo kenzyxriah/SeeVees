@@ -2,9 +2,11 @@ import litellm
 import json, inspect
 from typing import Any, Optional, Tuple, Type, TypeVar
 from pydantic import BaseModel
-
+from fastapi import HTTPException, status
+from litellm.exceptions import BadRequestError
 from .base_class import BaseChat
 from .util import *
+from common.logger import logger
 
 litellm.modify_params = True
 
@@ -145,54 +147,72 @@ class BYOM(BaseChat):
         response_format: Type[T] | dict,
         temperature: float = 0.5,
         max_tokens: int = 4096,
+        max_retries: int = 2,
         **kwargs
     ) -> dict:
         """
-        Generate a structured response from the chat model using a specified response schema.
+        Generate a structured response from the chat model using a specified response schema with valid retries on a provider `json_validate_failed` error
 
         Args:
             user_msg (str | list[dict]): The user input to send to the model. Can be a raw string or a list of message dicts in OpenAI chat format.
             response_format (Type[T]): A Pydantic model (or compatible schema class) defining the expected structure of the response.
             temperature (float, optional): Sampling temperature for response generation. Lower values make the output more deterministic. Defaults to 0.5.
             max_tokens (int, optional): Maximum number of tokens to generate in the response. Defaults to 4096.
+            max_retries (int, optional): Number of repair retries after a JSON validation failure. Defaults to 2.
 
             **kwargs: Additional keyword arguments to pass to the completion API.
 
         Raises:
-            Exception: If the model refuses to comply with the prompt (`msg.refusal` is set).
+            Exception: If the model refuses to comply with the prompt (`msg.refusal` is set),
+                or if structured generation keeps failing after all repair retries.
 
         Returns:
             dict: The structured response content as a standard Python dictionary.
         """
         messages = []
         if isinstance(user_msg, str) or not (user_msg[0].get('role') or "").lower() == "system":
-            messages.extend([{"role": "system", "content": [{"type": "text", "text": self.system_prompt + " .. respond in the format."}]}])
+            messages.extend([{"role": "system", "content": [{"type": "text", "text": self.system_prompt }]}])
         elif (user_msg[0].get('role') or "").lower() == "system":
             sys_text = user_msg[0]['content'][0].get('text', '')
-            user_msg[0]['content'][0]['text'] = sys_text + " .. respond in the format."
-        
+            user_msg[0]['content'][0]['text'] = sys_text 
+
         messages.extend(format_message(user_msg))
 
-        completion = await litellm.acompletion(
-            model=self.model,
-            custom_llm_provider=self.provider,
-            messages=messages,
-            api_key=self.api_key,
-            base_url=self.base_url,
-            temperature=temperature,
-            max_tokens=max_tokens,
-            response_format=response_format
-        )
-        
-        if not completion.choices:
-            raise ValueError(f"No response returned from LiteLLM for model {self.model} via provider {self.provider}")
-            
-        content = completion.choices[0].message.content
-        
-        if isinstance(content, dict):
-            return content
+        for attempt in range(max_retries + 1):
+            try:
+                completion = await litellm.acompletion(
+                    model=self.model,
+                    custom_llm_provider=self.provider,
+                    messages=messages,
+                    api_key=self.api_key,
+                    base_url=self.base_url,
+                    temperature=temperature,
+                    max_tokens=max_tokens,
+                    response_format=response_format
+                )
 
-        return json.loads(content)
+                if not completion.choices:
+                    raise HTTPException(
+                        status_code=status.HTTP_502_BAD_GATEWAY,
+                        detail="AI provider returned no response. Please try again later."
+                    )
+
+                content = completion.choices[0].message.content
+
+                if isinstance(content, dict):
+                    return content
+
+                return json.loads(content)
+
+            except BadRequestError as e:
+                failed = extract_validation_failed(e)
+                if failed is None or attempt >= max_retries:
+                    raise
+                messages.extend([
+                    {"role": "assistant", "content": [{"type": "text", "text": failed}]},
+                    {"role": "user", "content": [{"type": "text", "text": "The output above failed JSON schema validation. Return the corrected JSON only, matching the required schema exactly."}]},
+                ])
+                logger.warning(f"Structured output JSON validation failed; retrying with feedback ({attempt + 1}/{max_retries})")
     
     async def get_response(self, history: list[dict], available_tools: dict = {}, tools_def: list = None, stream = False):
         """Tool round trip, then stream the final answer.

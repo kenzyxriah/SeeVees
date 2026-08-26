@@ -4,6 +4,7 @@ from typing import Any, Optional
 from lib.chat import GroqChat
 from common.logger import logger
 from .tools_schema import TestGenerationOutput
+from fastapi import HTTPException
 
 
 DEFAULT_DURATION_MINUTES = 30
@@ -105,9 +106,12 @@ class TestGenerationTool:
             )
             return payload
 
-        except Exception:
+        except HTTPException:
             logger.exception("Failed to generate test draft")
-            raise ValueError("Test generation failed") 
+            raise
+        except Exception:
+            logger.warning("Failed to generate test draft")
+            raise HTTPException(status_code=422, detail="Could not generate a valid test draft") 
 
 
 async def generate_test_draft(
@@ -133,6 +137,7 @@ async def generate_test_draft(
         dict[str, Any]: A dict containing ``generated_questions`` and ``test_title``.
     """
     tool = TestGenerationTool()
+
     return await tool.generate(
         task=task,
         difficulty=difficulty,
