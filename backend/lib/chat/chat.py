@@ -3,7 +3,19 @@ import json, inspect
 from typing import Any, Optional, Tuple, Type, TypeVar
 from pydantic import BaseModel
 from fastapi import HTTPException, status
-from litellm.exceptions import BadRequestError
+from litellm.exceptions import (
+    BadRequestError,
+    AuthenticationError,
+    RateLimitError,
+    ContextWindowExceededError,
+    APIConnectionError,
+    ServiceUnavailableError,
+    BadGatewayError,
+    InternalServerError,
+    PermissionDeniedError,
+    NotFoundError,
+    APIError,
+)
 from .base_class import BaseChat
 from .util import *
 from common.logger import logger
@@ -207,12 +219,17 @@ class BYOM(BaseChat):
             except BadRequestError as e:
                 failed = extract_validation_failed(e)
                 if failed is None or attempt >= max_retries:
-                    raise
+                    raise map_provider_error(e) if failed is None else e
                 messages.extend([
                     {"role": "assistant", "content": [{"type": "text", "text": failed}]},
                     {"role": "user", "content": [{"type": "text", "text": "The output above failed JSON schema validation. Return the corrected JSON only, matching the required schema exactly."}]},
                 ])
                 logger.warning(f"Structured output JSON validation failed; retrying with feedback ({attempt + 1}/{max_retries})")
+
+            except (AuthenticationError, RateLimitError, ContextWindowExceededError,
+                    APIConnectionError, ServiceUnavailableError, BadGatewayError,
+                    InternalServerError, PermissionDeniedError, NotFoundError, APIError) as e:
+                raise map_provider_error(e)
     
     async def get_response(self, history: list[dict], available_tools: dict = {}, tools_def: list = None, stream = False):
         """Tool round trip, then stream the final answer.
