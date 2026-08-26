@@ -118,6 +118,13 @@ class ShareWithEmployerRequest(BaseModel):
         return email_clean
 
     model_config = ConfigDict(extra="forbid")
+
+class ShareLinkRequest(BaseModel):
+    test_id: int
+    expires_at: datetime
+    password: Optional[str] = None
+
+    model_config = ConfigDict(extra="forbid")
         
 class UpdateSubmissionScoresRequest(BaseModel):
     scores: dict[str, int] = Field(..., min_length=1)
@@ -592,6 +599,35 @@ async def share_test_to_employer(
                 "Recipient must be a registered employer account.",
                 "You cannot share a test with yourself."
             ]
+        )
+
+
+@router.post("/tests/share-link")
+async def generate_test_share_link(
+    payload: ShareLinkRequest,
+    current_user: User = Depends(require_role(["EMPLOYER"])),
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Generate a signed stateless shareable link for test self-assignment.
+    """
+    try:
+        await get_test_by_id(db=db, test_id=payload.test_id, user_id=current_user.user_id)
+
+        link_data = create_share_link(
+            test_id=payload.test_id,
+            expires_at=payload.expires_at,
+            password=payload.password
+        )
+        return generate_response(
+            entity=link_data,
+            message="Share link configurations created successfully"
+        )
+    except Exception as e:
+        logger.exception("Failed to generate share link")
+        return generate_route_error_response(route_label="Error generating share link", exc=e,
+            fallback_message="Could not generate share link.",
+            allowed_details=["Test not found", "Access denied: You are not the creator of this test"]
         )
 
 
