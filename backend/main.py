@@ -7,7 +7,6 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.openapi.utils import get_openapi
-from starlette.exceptions import HTTPException as StarletteHTTPException
 from core.config import ENVIRONMENT
 import os
 
@@ -61,7 +60,6 @@ app.add_middleware(
 
 
 app.middleware("http")(monitor_traffic)
-app.add_exception_handler(StarletteHTTPException, global_exception_handler)
 app.add_exception_handler(RequestValidationError, global_exception_handler)
 app.add_exception_handler(Exception, global_exception_handler)
 app.state.limiter = limiter
