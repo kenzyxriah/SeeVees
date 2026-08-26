@@ -193,6 +193,10 @@ async def generate_employer_test_draft(
         logger.exception("Cannot generate test draft")
         return generate_route_error_response(route_label="Error generating test draft", exc=e,
             fallback_message="Could not generate test draft.",
+            allowed_details=[
+                "Could not generate a valid test draft",
+                "AI provider returned no response. Please try again later."
+            ]
         )
 
 

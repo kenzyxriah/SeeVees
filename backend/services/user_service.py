@@ -306,7 +306,9 @@ async def create_test_from_draft(
             "pass_score": test.pass_score,
         }
     logger.warning("All submitted questions were invalid, Test not created")
-    raise ValueError("No test was created")
+    raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+    detail="No valid questions were provided to create the test.",
+    )
 
 
 async def create_test(
