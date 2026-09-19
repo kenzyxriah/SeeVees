@@ -2,7 +2,7 @@ import React from 'react';
 
 export default function Navbar({ currentView, navigate, user, logout, onProfileClick, showProfileSidebar }) {
   return (
-    <nav className="glass-card navbar-custom" style={{ borderRadius: '0', borderLeft: 'none', borderRight: 'none', borderTop: 'none', padding: '1rem 2rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+    <nav className="navbar-custom" style={{ background: '#F8F6F0', border: 'none', borderRadius: '0', boxShadow: 'none', backdropFilter: 'none', padding: '1.25rem 2rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
       <div style={{ cursor: 'pointer', fontSize: '1.5rem', fontWeight: '800' }} onClick={() => navigate('landing')}>
         See<span className="gradient-text">Vees</span>
       </div>
